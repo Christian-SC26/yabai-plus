@@ -33,8 +33,6 @@ Known gaps:
 - Windows of programs without a bundle are missed at times when they start (a race with their activation policy, also in the fork).
 - In the fork, a window that grows in `scroll` still jumps over others first. The fix needs the animator of yabai+.
 
-Waiting for the user: whether `window_animation_duration 0.2` goes into their config.
-
 ## Working on it
 
 - Build with `make`, without `-j`: one rule generates three files. Then `make -C tests`, never two test runs at once.
