@@ -10,7 +10,7 @@
 #define SA_SOCKET_PATH_FMT "/tmp/" YABAI_NAME "-sa_%s.socket"
 #define SA_SOCKET_BUFF_LEN 0x1000
 
-#define OSAX_VERSION                "3.3.0"
+#define OSAX_VERSION                "3.3.1"
 
 #define OSAX_ATTRIB_DOCK_SPACES     0x01
 #define OSAX_ATTRIB_DPPM            0x02

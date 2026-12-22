@@ -463,6 +463,7 @@ struct picture
 {
     uint32_t wid;
     CGRect frame;
+    struct { float deviation, density; int x, y, flags; } shadow;
 };
 
 struct resizing_window
@@ -517,9 +518,10 @@ static bool window_is_shown_in_place(uint32_t wid, CGRect bounds)
     return CGAffineTransformEqualToTransform(transform, CGAffineTransformMakeTranslation(-bounds.origin.x, -bounds.origin.y));
 }
 
-static void picture_set_shadow(uint32_t wid, bool shadow)
+// NOTE: the window brings its own shadow as soon as it is shown.
+static void picture_set_shadow(struct picture *picture, bool shadow)
 {
-    if (!shadow) SLSWindowSetShadowProperties(wid, (__bridge CFDictionaryRef) @{ @"com.apple.WindowShadowDensity" : @0 });
+    SLSSetWindowShadowAndRimParameters(SLSMainConnectionID(), picture->wid, picture->shadow.deviation, shadow ? picture->shadow.density : 0.0f, picture->shadow.x, picture->shadow.y, shadow ? picture->shadow.flags : 0);
 }
 
 static struct picture picture_create(uint32_t wid)
@@ -546,17 +548,24 @@ static struct picture picture_create(uint32_t wid)
         CFRelease(empty_region);
 
         if (result.wid) {
-            picture_set_shadow(result.wid, !(window_tags & (1 << 3)));
+            SLSGetWindowShadowAndRimParameters(cid, wid, &result.shadow.deviation, &result.shadow.density, &result.shadow.x, &result.shadow.y, &result.shadow.flags);
+            if (window_tags & (1 << 3)) result.shadow.density = 0.0f;
+            picture_set_shadow(&result, true);
             SLSSetWindowOpacity(cid, result.wid, 0);
             SLSSetWindowResolution(cid, result.wid, 2.0);
             SLSSetWindowLevel(cid, result.wid, level);
             SLSSetWindowSubLevel(cid, result.wid, SLSGetWindowSubLevel(cid, wid));
 
-            // NOTE: the opacity of the window is part of the image.
+            //
+            // NOTE: the opacity of the window is part of the image. In the same color space it is just copied, which takes
+            // a fourth of the time.
+            //
+            CGImageRef image = (CGImageRef) CFArrayGetValueAtIndex(images, 0);
             CGRect rect = { CGPointZero, result.frame.size };
+            SLSSetWindowColorSpace(cid, result.wid, CGImageGetColorSpace(image));
             CGContextRef context = SLWindowContextCreate(cid, result.wid, NULL);
             CGContextSetBlendMode(context, kCGBlendModeCopy);
-            CGContextDrawImage(context, rect, (CGImageRef) CFArrayGetValueAtIndex(images, 0));
+            CGContextDrawImage(context, rect, image);
             CGContextFlush(context);
             CGContextRelease(context);
         }
@@ -661,7 +670,7 @@ static void resizing_window_tick(CFTypeRef transaction, double time)
 
         if (!window->fade_start && resizing_window_is_done(window, time)) {
             window->fade_start = time;
-            picture_set_shadow(window->picture.wid, false);
+            picture_set_shadow(&window->picture, false);
             SLSTransactionSetWindowSystemAlpha(transaction, window->wid, 1.0f);
         }
 
@@ -732,6 +741,7 @@ static void resizing_window_start(CFTypeRef transaction, struct window_resize *r
     }
 
     if (picture.wid) window->picture = picture;
+    else picture_set_shadow(&window->picture, true);
     window->to          = to;
     window->is_changed  = false;
     window->change_time = 0;

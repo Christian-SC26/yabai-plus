@@ -92,7 +92,9 @@ extern CGError SLSNewWindowWithOpaqueShapeAndContext(int cid, int type, CFTypeRe
 extern CGError SLSReleaseWindow(int cid, uint32_t wid);
 extern CGError SLSSetWindowOpacity(int cid, uint32_t wid, bool opaque);
 extern CGError SLSSetWindowResolution(int cid, uint32_t wid, double resolution);
-extern CGError SLSWindowSetShadowProperties(uint32_t wid, CFDictionaryRef options);
+extern CGError SLSSetWindowColorSpace(int cid, uint32_t wid, CGColorSpaceRef color_space);
+extern CGError SLSGetWindowShadowAndRimParameters(int cid, uint32_t wid, float *deviation, float *density, int *x, int *y, int *flags);
+extern CGError SLSSetWindowShadowAndRimParameters(int cid, uint32_t wid, float deviation, float density, int x, int y, int flags);
 extern CGContextRef SLWindowContextCreate(int cid, uint32_t wid, CFDictionaryRef options);
 extern CFTypeRef CGRegionCreateEmptyRegion(void);
 extern CGError CGSNewRegionWithRect(CGRect *rect, CFTypeRef *region);
