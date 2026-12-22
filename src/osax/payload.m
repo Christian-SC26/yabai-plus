@@ -1,6 +1,5 @@
 #include <Foundation/Foundation.h>
 
-#include <mach-o/getsect.h>
 #include <mach-o/dyld.h>
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
@@ -101,7 +100,6 @@ static uint64_t move_space_fp;
 static uint64_t set_front_window_fp;
 static uint64_t animation_time_addr;
 static bool sls_space_move;
-static bool macOSSequoia;
 
 static pthread_t daemon_thread;
 static int daemon_sockfd;
@@ -145,25 +143,16 @@ static Class dump_class_info_by_name(const char *name)
     return c;
 }
 
-static uint64_t static_base_address(void)
-{
-    const struct segment_command_64 *command = getsegbyname("__TEXT");
-    uint64_t addr = command->vmaddr;
-    return addr;
-}
-
-static uint64_t image_slide(void)
+static uint64_t image_base_address(void)
 {
     char path[1024];
     uint32_t size = sizeof(path);
 
-    if (_NSGetExecutablePath(path, &size) != 0) {
-        return -1;
-    }
+    if (_NSGetExecutablePath(path, &size) != 0) return 0;
 
     for (uint32_t i = 0; i < _dyld_image_count(); i++) {
         if (strcmp(_dyld_get_image_name(i), path) == 0) {
-            return _dyld_get_image_vmaddr_slide(i);
+            return (uint64_t) _dyld_get_image_header(i);
         }
     }
 
@@ -231,44 +220,25 @@ uint64_t decode_adrp_add(uint64_t addr, uint64_t offset)
     return (offset & 0xfffffffffffff000) + value_64 + imm12;
 }
 
-static bool verify_os_version(NSOperatingSystemVersion os_version)
-{
-    NSLog(@"[yabai-sa] checking for macOS %ld.%ld.%ld compatibility!", os_version.majorVersion, os_version.minorVersion, os_version.patchVersion);
-
-    if (os_version.majorVersion == 12) {
-        return true; // Monterey 12.0
-    } else if (os_version.majorVersion == 13) {
-        return true; // Ventura 13.0
-    } else if (os_version.majorVersion == 14) {
-        return true; // Sonoma 14.0
-    } else if (os_version.majorVersion == 15) {
-        macOSSequoia = true;
-        return true; // Sequoia 15.0
-    } else if (os_version.majorVersion == 26) {
-
-        NSLog(@"[yabai-sa] Detected Tahoe Preview... flagging 'macOSSequoia=true.'");
-        macOSSequoia = true;
-        return true; // Tahoe preview
-    } else if (os_version.majorVersion == 27) {
-
-        NSLog(@"[yabai-sa] Detected Golden Gate... flagging 'macOSSequoia=true.'");
-        macOSSequoia = true;
-        return true; // Golden Gate
-    }
-
-    NSLog(@"[yabai-sa] spaces functionality is only supported on macOS Monterey 12.0.0+, Ventura 13.0.0+, Sonoma 14.0.0+, Sequoia 15.0, Tahoe 26.0, and Golden Gate 27.0");
-
-    return false;
-}
-
 static void init_instances()
 {
     NSOperatingSystemVersion os_version = [[NSProcessInfo processInfo] operatingSystemVersion];
-    if (!verify_os_version(os_version)) return;
+    NSLog(@"[yabai-sa] checking for macOS %ld.%ld.%ld compatibility!", os_version.majorVersion, os_version.minorVersion, os_version.patchVersion);
 
-    uint64_t baseaddr = static_base_address() + image_slide();
+    if (os_version.majorVersion != 27) {
+        NSLog(@"[yabai-sa] spaces functionality is only supported on macOS 27");
+        return;
+    }
 
-    uint64_t dock_spaces_addr = hex_find_seq(baseaddr + get_dock_spaces_offset(os_version), get_dock_spaces_pattern(os_version));
+    uint64_t baseaddr = image_base_address();
+    if (!baseaddr) {
+        NSLog(@"[yabai-sa] could not locate the image of the Dock! spaces functionality will not work!");
+        return;
+    }
+
+    bool is_macos_27_2 = os_version.minorVersion >= 2;
+
+    uint64_t dock_spaces_addr = hex_find_seq(baseaddr + dock_spaces_start, dock_spaces_pattern);
     if (dock_spaces_addr == 0) {
         dock_spaces = nil;
         NSLog(@"[yabai-sa] could not locate pointer to dock.spaces! spaces functionality will not work!");
@@ -278,7 +248,7 @@ static void init_instances()
         dock_spaces = [(*(id *)(baseaddr + dock_spaces_offset)) retain];
     }
 
-    uint64_t dppm_addr = hex_find_seq(baseaddr + get_dppm_offset(os_version), get_dppm_pattern(os_version));
+    uint64_t dppm_addr = is_macos_27_2 ? 0 : hex_find_seq(baseaddr + dppm_start, dppm_pattern);
     if (dppm_addr == 0) {
         dp_desktop_picture_manager = nil;
         NSLog(@"[yabai-sa] could not locate pointer to dppm! moving spaces will not work!");
@@ -302,7 +272,7 @@ static void init_instances()
         }
     }
 
-    uint64_t add_space_addr = hex_find_seq(baseaddr + get_add_space_offset(os_version), get_add_space_pattern(os_version));
+    uint64_t add_space_addr = hex_find_seq(baseaddr + add_space_start, add_space_pattern);
     if (add_space_addr == 0x0) {
         NSLog(@"[yabai-sa] failed to get pointer to addSpace function..");
         add_space_fp = 0;
@@ -311,7 +281,7 @@ static void init_instances()
         add_space_fp = (uint64_t) ptrauth_sign_unauthenticated((void *) add_space_addr, ptrauth_key_asia, 0);
     }
 
-    uint64_t remove_space_addr = hex_find_seq(baseaddr + get_remove_space_offset(os_version), get_remove_space_pattern(os_version));
+    uint64_t remove_space_addr = hex_find_seq(baseaddr + remove_space_start, remove_space_pattern);
     if (remove_space_addr == 0x0) {
         NSLog(@"[yabai-sa] failed to get pointer to removeSpace function..");
         remove_space_fp = 0;
@@ -320,7 +290,7 @@ static void init_instances()
         remove_space_fp = (uint64_t) ptrauth_sign_unauthenticated((void *) remove_space_addr, ptrauth_key_asia, 0);
     }
 
-    uint64_t move_space_addr = hex_find_seq(baseaddr + get_move_space_offset(os_version), get_move_space_pattern(os_version));
+    uint64_t move_space_addr = is_macos_27_2 ? 0 : hex_find_seq(baseaddr + move_space_start, move_space_pattern);
     if (move_space_addr == 0x0) {
         NSLog(@"[yabai-sa] failed to get pointer to moveSpace function..");
         move_space_fp = 0;
@@ -329,7 +299,7 @@ static void init_instances()
         move_space_fp = (uint64_t) ptrauth_sign_unauthenticated((void *) move_space_addr, ptrauth_key_asia, 0);
     }
 
-    uint64_t set_front_window_addr = hex_find_seq(baseaddr + get_set_front_window_offset(os_version), get_set_front_window_pattern(os_version));
+    uint64_t set_front_window_addr = is_macos_27_2 ? 0 : hex_find_seq(baseaddr + set_front_window_start, set_front_window_pattern);
     if (set_front_window_addr == 0x0) {
         NSLog(@"[yabai-sa] failed to get pointer to setFrontWindow function..");
         set_front_window_fp = 0;
@@ -343,11 +313,10 @@ static void init_instances()
     // The Dock keeps its own space list in sync with the WindowServer, so we can move the space there directly.
     //
 
-    bool is_macos_27_2 = os_version.majorVersion > 27 || (os_version.majorVersion == 27 && os_version.minorVersion >= 2);
     sls_space_move = is_macos_27_2 && dock_spaces != nil && move_space_fp == 0;
     if (sls_space_move) NSLog(@"[yabai-sa] moving spaces through the WindowServer..");
 
-    animation_time_addr = hex_find_seq(baseaddr + get_fix_animation_offset(os_version), get_fix_animation_pattern(os_version));
+    animation_time_addr = hex_find_seq(baseaddr + fix_animation_start, fix_animation_pattern);
     if (animation_time_addr == 0x0) {
         NSLog(@"[yabai-sa] failed to get pointer to animation-time..");
     } else {
@@ -401,7 +370,7 @@ static inline id get_current_space_for_display_space(id display_space)
 
 static inline id current_space_for_display(CFStringRef display_uuid, uint64_t space_id)
 {
-    SEL selector = macOSSequoia ? @selector(currentSpaceForDisplayUUID:) : @selector(currentSpaceforDisplayUUID:);
+    SEL selector = @selector(currentSpaceForDisplayUUID:);
     if ([dock_spaces respondsToSelector:selector]) {
         return ((id (*)(id, SEL, CFStringRef)) objc_msgSend)(dock_spaces, selector, display_uuid);
     }

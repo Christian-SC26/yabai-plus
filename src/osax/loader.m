@@ -264,27 +264,11 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    NSOperatingSystemVersion os_version = [[NSProcessInfo processInfo] operatingSystemVersion];
-    if ((os_version.majorVersion == 14 && os_version.minorVersion >= 4) ||
-        (os_version.majorVersion >= 15)) {
-        thread_terminate(thread);
-        error = thread_create_running(task, thread_flavor, (thread_state_t)&machine_thread_state, machine_thread_flavor_count, &thread);
-        if (error != KERN_SUCCESS) {
-            fprintf(stderr, "could not spawn remote thread: %s\n", mach_error_string(error));
-            return 1;
-        }
-    } else {
-        error = thread_set_state(thread, thread_flavor, (thread_state_t)&machine_thread_state, machine_thread_flavor_count);
-        if (error != KERN_SUCCESS) {
-            fprintf(stderr, "could not set thread state: %s\n", mach_error_string(error));
-            return 1;
-        }
-
-        error = thread_resume(thread);
-        if (error != KERN_SUCCESS) {
-            fprintf(stderr, "could not resume remote thread: %s\n", mach_error_string(error));
-            return 1;
-        }
+    thread_terminate(thread);
+    error = thread_create_running(task, thread_flavor, (thread_state_t)&machine_thread_state, machine_thread_flavor_count, &thread);
+    if (error != KERN_SUCCESS) {
+        fprintf(stderr, "could not spawn remote thread: %s\n", mach_error_string(error));
+        return 1;
     }
 
     usleep(10000);
