@@ -524,6 +524,27 @@ static void picture_set_shadow(struct picture *picture, bool shadow)
     SLSSetWindowShadowAndRimParameters(SLSMainConnectionID(), picture->wid, picture->shadow.deviation, shadow ? picture->shadow.density : 0.0f, picture->shadow.x, picture->shadow.y, shadow ? picture->shadow.flags : 0);
 }
 
+//
+// NOTE: a window can only be ordered among those of an application once it is on their space, which happens some time
+// after it is ordered in for the first time, unless it is moved there. Before that it is above all of them, and would show
+// through the windows that fade in below the pictures.
+//
+static void picture_order_in(uint32_t picture_wid, uint32_t wid)
+{
+    int cid = SLSMainConnectionID();
+    SLSSetWindowAlpha(cid, picture_wid, 0.0f);
+    SLSOrderWindow(cid, picture_wid, 1, wid);
+
+    CFArrayRef spaces = SLSCopySpacesForWindows(cid, 0x7, (__bridge CFArrayRef) @[ @(wid) ]);
+    if (!spaces) return;
+
+    if (CFArrayGetCount(spaces) == 1) {
+        uint64_t sid = [((__bridge NSArray *) spaces)[0] unsignedLongLongValue];
+        SLSMoveWindowsToManagedSpace(cid, (__bridge CFArrayRef) @[ @(picture_wid) ], sid);
+    }
+    CFRelease(spaces);
+}
+
 static struct picture picture_create(uint32_t wid)
 {
     struct picture result = {};
@@ -543,7 +564,7 @@ static struct picture picture_create(uint32_t wid)
         uint64_t tags = 1ULL << 46;
         SLSGetWindowLevel(cid, wid, &level);
         SLSGetWindowTags(cid, wid, &window_tags, 64);
-        SLSNewWindowWithOpaqueShapeAndContext(cid, 2, region, empty_region, 13|(1 << 18), &tags, 0, 0, 64, &result.wid, NULL);
+        SLSNewWindowWithOpaqueShapeAndContext(cid, 2, region, empty_region, 13, &tags, 0, 0, 64, &result.wid, NULL);
         CFRelease(region);
         CFRelease(empty_region);
 
@@ -568,6 +589,7 @@ static struct picture picture_create(uint32_t wid)
             CGContextDrawImage(context, rect, image);
             CGContextFlush(context);
             CGContextRelease(context);
+            picture_order_in(result.wid, wid);
         }
     }
 
