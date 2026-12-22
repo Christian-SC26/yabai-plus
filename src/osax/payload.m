@@ -76,6 +76,8 @@ extern uint64_t SLSSpaceCreate(int cid, int flags, CFDictionaryRef options);
 extern CGError SLSTransactionShowSpace(CFTypeRef transaction, uint64_t sid);
 extern CGError SLSTransactionHideSpace(CFTypeRef transaction, uint64_t sid);
 extern CGError SLSTransactionSetSpaceTransform(CFTypeRef transaction, uint64_t sid, int options, CGAffineTransform transform);
+extern CGError SLSTransactionSetSpaceShape(CFTypeRef transaction, uint64_t sid, CFTypeRef region);
+extern CFTypeRef CGRegionCreateWithRect(CGRect rect);
 extern CGError SLSGetWindowLevel(int cid, uint32_t wid, int *level);
 extern CGError SLSTransactionSetSpaceAlpha(CFTypeRef transaction, uint64_t sid, float alpha);
 extern CGError SLSTransactionMoveWindowWithGroup(CFTypeRef transaction, uint32_t wid, CGPoint point);
