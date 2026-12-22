@@ -775,9 +775,9 @@ static void do_window_list_slide(char *message, char *end)
         moving_window_start(transaction, &slide);
     }
 
-    SLSTransactionCommit(transaction, resized_window_count ? 1 : 0);
+    SLSTransactionCommit(transaction, unused_picture_count ? 1 : 0);
     CFRelease(transaction);
-    resizing_window_clean_up();
+    picture_release_unused();
     if (moving_window_count) animator_wake(did);
     pthread_mutex_unlock(&animator.lock);
 }
