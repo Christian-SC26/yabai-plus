@@ -279,14 +279,14 @@ ANGRY_TEST(promotesSiblingToRootWhenRemovingLeafFromTwoNodeTree)
     ANGRY_ASSERT(valid, "removing leaf from two-node tree must promote surviving sibling directly to root");
 }
 
-ANGRY_TEST(requiresAllAttributesForLegacyMacOsVersions)
+ANGRY_TEST(requiresAllAttributesBeforeMacOs272)
 {
-    NSOperatingSystemVersion os_26_0 = { 26, 0, 0 };
-    uint32_t attrib = scripting_addition_expected_attrib_for_version(os_26_0);
-    ANGRY_ASSERT(attrib == (uint32_t)OSAX_ATTRIB_ALL, "macOS 26 must require all scripting addition attributes");
+    NSOperatingSystemVersion os_27_1 = { 27, 1, 0 };
+    uint32_t attrib = scripting_addition_expected_attrib_for_version(os_27_1);
+    ANGRY_ASSERT(attrib == (uint32_t)OSAX_ATTRIB_ALL, "macOS 27.1 must require all scripting addition attributes");
 }
 
-ANGRY_TEST(requiresReducedAttributesForTahoeAndGoldengate)
+ANGRY_TEST(requiresReducedAttributesSinceMacOs272)
 {
     NSOperatingSystemVersion os_27_2 = { 27, 2, 0 };
     uint32_t attrib = scripting_addition_expected_attrib_for_version(os_27_2);

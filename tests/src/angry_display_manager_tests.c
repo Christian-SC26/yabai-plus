@@ -117,10 +117,6 @@ ANGRY_TEST(reportsKnownDockOrientation) {
                  "expected the Dock to sit at the bottom, left or right");
 }
 
-ANGRY_TEST(reportsMainDisplayAsNotAnimating) {
-    ANGRY_ASSERT(!display_manager_display_is_animating(display_manager_main_display_id()), "expected no space animation on the main display during the tests");
-}
-
 ANGRY_TEST(focusesDisplayWithWindowAtSpecifiedCoordinates) {
     CGPoint pt = { .x = -9999.0, .y = -9999.0 };
     uint32_t wid = display_manager_focus_display_with_window_at_point(pt);

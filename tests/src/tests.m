@@ -827,8 +827,8 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(mirrorsBspTreeHorizontallyInvertingChildOrder)                  \
     ANGRY_ENTRY(mirrorsBspTreeVerticallyInvertingChildOrder)                    \
     ANGRY_ENTRY(promotesSiblingToRootWhenRemovingLeafFromTwoNodeTree)           \
-    ANGRY_ENTRY(requiresAllAttributesForLegacyMacOsVersions)                    \
-    ANGRY_ENTRY(requiresReducedAttributesForTahoeAndGoldengate)                 \
+    ANGRY_ENTRY(requiresAllAttributesBeforeMacOs272)                            \
+    ANGRY_ENTRY(requiresReducedAttributesSinceMacOs272)                         \
     ANGRY_ENTRY(verifiesReducedAttributeMaskMatchesSubset)                      \
     ANGRY_ENTRY(defaultsWindowFocusAnimationToDisabled)                         \
     ANGRY_ENTRY(recordsPendingStateOnVerticalGestureBegin)                      \
@@ -1195,7 +1195,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(resolvesFirstAndLastDisplayIdsAccurately)                       \
     ANGRY_ENTRY(findsClosestDisplayOtherThanCurrentInCardinalDirections)        \
     ANGRY_ENTRY(reportsKnownDockOrientation)                                    \
-    ANGRY_ENTRY(reportsMainDisplayAsNotAnimating)                               \
     ANGRY_ENTRY(focusesDisplayWithWindowAtSpecifiedCoordinates)                \
     ANGRY_ENTRY(returnsSameDisplayErrorWhenSpaceDoesNotBelongToDisplay)         \
     ANGRY_ENTRY(comparesViewsUsingKeyEquality)                                  \

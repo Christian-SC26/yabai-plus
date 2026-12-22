@@ -2611,116 +2611,69 @@ static EVENT_HANDLER(MOUSE_HANDLER_RETRY)
 
 static EVENT_HANDLER(MISSION_CONTROL_CHECK_FOR_EXIT)
 {
-    if (workspace_is_macos_monterey() ||
-        workspace_is_macos_ventura() ||
-        workspace_is_macos_sonoma() ||
-        workspace_is_macos_sequoia() ||
-        (workspace_is_macos_tahoe() || workspace_is_macos_goldengate())) {
-        //
-        // NOTE: The Dock does not always report that Mission Control closed (e.g. when cancelled with escape),
-        // and mission_control_is_active() only checks the window list when an event asks for it. Until then
-        // every application activation is ignored as happening inside Mission Control, and we stay on the
-        // space that Mission Control previewed. Keep checking, so that the exit is posted as soon as it closes.
-        //
+    //
+    // NOTE: The Dock does not always report that Mission Control closed (e.g. when cancelled with escape),
+    // and mission_control_is_active() only checks the window list when an event asks for it. Until then
+    // every application activation is ignored as happening inside Mission Control, and we stay on the
+    // space that Mission Control previewed. Keep checking, so that the exit is posted as soon as it closes.
+    //
 
-        //
-        // NOTE: Also posted after a vertical swipe, to notice that Mission Control opened without waiting for an event.
-        //
+    //
+    // NOTE: Also posted after a vertical swipe, to notice that Mission Control opened without waiting for an event.
+    //
 
-        if (g_mission_control_mode == MISSION_CONTROL_MODE_INACTIVE) {
-            mission_control_is_active();
-            return;
-        }
-
-        //
-        // NOTE: Several checks can be scheduled at once (enter event, swipe), keep only one of them polling.
-        //
-
-        static uint64_t last_poll_time;
-        uint64_t poll_time = read_os_timer();
-        if (poll_time > last_poll_time && (poll_time - last_poll_time) / 1000000ULL < 80) return;
-        last_poll_time = poll_time;
-
-        //
-        // NOTE: Remember the window under the cursor, so that leaving Mission Control with a gesture can select it.
-        //
-
-        CGEventRef cursor_event = CGEventCreate(NULL);
-        CGPoint cursor = CGEventGetLocation(cursor_event);
-        CFRelease(cursor_event);
-
-        //
-        // NOTE: The thumbnails start moving away as soon as the closing gesture begins, while the cursor stays put.
-        // Keep the window found at this cursor position instead of replacing it with whatever is there by then.
-        //
-
-        static CGPoint hover_cursor;
-        float dx = cursor.x - g_mission_control_enter_cursor.x;
-        float dy = cursor.y - g_mission_control_enter_cursor.y;
-        float hx = cursor.x - hover_cursor.x;
-        float hy = cursor.y - hover_cursor.y;
-        uint32_t last_hover_wid = __atomic_load_n(&g_mission_control_hover_wid, __ATOMIC_RELAXED);
-
-        if (dx*dx + dy*dy >= 20.0f*20.0f) {
-            __atomic_store_n(&g_mission_control_cursor_moved, true, __ATOMIC_RELEASE);
-        }
-
-        if (!last_hover_wid || hx*hx + hy*hy >= 4.0f*4.0f) {
-            uint64_t shown_sid = display_space_id(display_manager_point_display_id(cursor));
-            uint32_t hover_wid = workspace_mission_control_window_at_point(cursor, shown_sid);
-            if (hover_wid != last_hover_wid) {
-                debug("%s: window under the cursor %d\n", __FUNCTION__, hover_wid);
-            }
-            __atomic_store_n(&g_mission_control_hover_wid, hover_wid, __ATOMIC_RELEASE);
-            hover_cursor = cursor;
-        }
-
+    if (g_mission_control_mode == MISSION_CONTROL_MODE_INACTIVE) {
         mission_control_is_active();
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.1f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-            event_loop_post(&g_event_loop, MISSION_CONTROL_CHECK_FOR_EXIT, NULL, 0);
-        });
         return;
     }
 
-    if (!mission_control_is_active()) return;
+    //
+    // NOTE: Several checks can be scheduled at once (enter event, swipe), keep only one of them polling.
+    //
 
-    CFArrayRef window_list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, 0);
-    int window_count = CFArrayGetCount(window_list);
-    bool found = false;
+    static uint64_t last_poll_time;
+    uint64_t poll_time = read_os_timer();
+    if (poll_time > last_poll_time && (poll_time - last_poll_time) / 1000000ULL < 80) return;
+    last_poll_time = poll_time;
 
-    for (int i = 0; i < window_count; ++i) {
-        CFDictionaryRef dictionary = CFArrayGetValueAtIndex(window_list, i);
+    //
+    // NOTE: Remember the window under the cursor, so that leaving Mission Control with a gesture can select it.
+    //
 
-        CFStringRef name = CFDictionaryGetValue(dictionary, kCGWindowName);
-        if (name) continue;
+    CGEventRef cursor_event = CGEventCreate(NULL);
+    CGPoint cursor = CGEventGetLocation(cursor_event);
+    CFRelease(cursor_event);
 
-        CFStringRef owner = CFDictionaryGetValue(dictionary, kCGWindowOwnerName);
-        if (!owner) continue;
+    //
+    // NOTE: The thumbnails start moving away as soon as the closing gesture begins, while the cursor stays put.
+    // Keep the window found at this cursor position instead of replacing it with whatever is there by then.
+    //
 
-        CFNumberRef layer_ref = CFDictionaryGetValue(dictionary, kCGWindowLayer);
-        if (!layer_ref) continue;
+    static CGPoint hover_cursor;
+    float dx = cursor.x - g_mission_control_enter_cursor.x;
+    float dy = cursor.y - g_mission_control_enter_cursor.y;
+    float hx = cursor.x - hover_cursor.x;
+    float hy = cursor.y - hover_cursor.y;
+    uint32_t last_hover_wid = __atomic_load_n(&g_mission_control_hover_wid, __ATOMIC_RELAXED);
 
-        uint64_t layer = 0;
-        CFNumberGetValue(layer_ref, CFNumberGetType(layer_ref), &layer);
-        if (layer != 18) continue;
+    if (dx*dx + dy*dy >= 20.0f*20.0f) {
+        __atomic_store_n(&g_mission_control_cursor_moved, true, __ATOMIC_RELEASE);
+    }
 
-        if (CFEqual(CFSTR("Dock"), owner)) {
-            found = true;
-            break;
+    if (!last_hover_wid || hx*hx + hy*hy >= 4.0f*4.0f) {
+        uint64_t shown_sid = display_space_id(display_manager_point_display_id(cursor));
+        uint32_t hover_wid = workspace_mission_control_window_at_point(cursor, shown_sid);
+        if (hover_wid != last_hover_wid) {
+            debug("%s: window under the cursor %d\n", __FUNCTION__, hover_wid);
         }
+        __atomic_store_n(&g_mission_control_hover_wid, hover_wid, __ATOMIC_RELEASE);
+        hover_cursor = cursor;
     }
 
-    if (found) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.1f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-            event_loop_post(&g_event_loop, MISSION_CONTROL_CHECK_FOR_EXIT, NULL, 0);
-        });
-    } else {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.0f), dispatch_get_main_queue(), ^{
-            event_loop_post(&g_event_loop, MISSION_CONTROL_EXIT, NULL, 0);
-        });
-    }
-
-    CFRelease(window_list);
+    mission_control_is_active();
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.1f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        event_loop_post(&g_event_loop, MISSION_CONTROL_CHECK_FOR_EXIT, NULL, 0);
+    });
 }
 
 static EVENT_HANDLER(FOCUS_SYNC)
@@ -2912,14 +2865,8 @@ static EVENT_HANDLER(DOCK_DID_RESTART)
 {
     debug("%s:\n", __FUNCTION__);
 
-    if (workspace_is_macos_monterey() ||
-        workspace_is_macos_ventura() ||
-        workspace_is_macos_sonoma() ||
-        workspace_is_macos_sequoia() ||
-        (workspace_is_macos_tahoe() || workspace_is_macos_goldengate())) {
-        mission_control_unobserve();
-        mission_control_observe();
-    }
+    mission_control_unobserve();
+    mission_control_observe();
 
     event_signal_push(SIGNAL_DOCK_DID_RESTART, NULL);
 }
