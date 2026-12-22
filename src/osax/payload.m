@@ -81,7 +81,22 @@ extern CGError SLSTransactionSetSpaceAlpha(CFTypeRef transaction, uint64_t sid, 
 extern CGError SLSTransactionMoveWindowWithGroup(CFTypeRef transaction, uint32_t wid, CGPoint point);
 extern CGError SLSTransactionOrderWindowGroup(CFTypeRef transaction, uint32_t wid, int order, uint32_t rel_wid);
 extern CGError SLSTransactionSetWindowSystemAlpha(CFTypeRef transaction, uint32_t wid, float alpha);
+extern CGError SLSTransactionSetWindowTransform(CFTypeRef transaction, uint32_t wid, int unknown, int unknown2, CGAffineTransform t);
+extern CGError SLSTransactionSetWindowAlpha(CFTypeRef transaction, uint32_t wid, float alpha);
+extern CGError SLSSetWindowLevel(int cid, uint32_t wid, int level);
+extern int SLSGetWindowSubLevel(int cid, uint32_t wid);
 extern CGError SLSSetWindowSubLevel(int cid, uint32_t wid, int level);
+extern CGError SLSGetWindowTags(int cid, uint32_t wid, uint64_t *tags, size_t tag_size);
+extern CGError SLSWindowIsOrderedIn(int cid, uint32_t wid, uint8_t *value);
+extern CGError SLSNewWindowWithOpaqueShapeAndContext(int cid, int type, CFTypeRef region, CFTypeRef opaque_shape, int options, uint64_t *tags, float x, float y, int tag_size, uint32_t *wid, void *context);
+extern CGError SLSReleaseWindow(int cid, uint32_t wid);
+extern CGError SLSSetWindowOpacity(int cid, uint32_t wid, bool opaque);
+extern CGError SLSSetWindowResolution(int cid, uint32_t wid, double resolution);
+extern CGError SLSWindowSetShadowProperties(uint32_t wid, CFDictionaryRef options);
+extern CGContextRef SLWindowContextCreate(int cid, uint32_t wid, CFDictionaryRef options);
+extern CFTypeRef CGRegionCreateEmptyRegion(void);
+extern CGError CGSNewRegionWithRect(CGRect *rect, CFTypeRef *region);
+extern CFArrayRef SLSHWCaptureWindowList(int cid, uint32_t *window_list, int window_count, uint32_t options);
 
 struct window_fade_context
 {
@@ -751,13 +766,31 @@ static void do_window_list_slide(char *message, char *end)
         struct window_slide slide;
         if (!has_bytes(sizeof(slide))) break;
         unpack(slide);
-        if (slide.wid) moving_window_start(transaction, &slide);
+        if (!slide.wid) continue;
+
+        resizing_window_stop(transaction, slide.wid);
+        moving_window_start(transaction, &slide);
     }
 
-    SLSTransactionCommit(transaction, 0);
+    SLSTransactionCommit(transaction, resized_window_count ? 1 : 0);
     CFRelease(transaction);
+    resizing_window_clean_up();
     if (moving_window_count) animator_wake(did);
     pthread_mutex_unlock(&animator.lock);
+}
+
+static void do_window_list_resize(char *message, char *end)
+{
+    float duration;
+    int count;
+    if (!has_bytes(sizeof(duration) + sizeof(count))) return;
+    unpack(duration);
+    unpack(count);
+    if (count <= 0 || !has_bytes((size_t) count * sizeof(struct window_resize))) return;
+
+    struct window_resize list[count];
+    memcpy(list, message, sizeof(list));
+    resizing_window_list_start(list, count, duration);
 }
 
 static void do_window_slide_stop(char *message, char *end)
@@ -941,56 +974,6 @@ static void do_window_shadow(char *message, char *end)
     }
 }
 
-static void do_window_swap_proxy_in(char *message, char *end)
-{
-    int count = 0;
-    if (!has_bytes(sizeof(count))) return;
-    unpack(count);
-    if (!count) return;
-
-    CFTypeRef transaction = SLSTransactionCreate(SLSMainConnectionID());
-    for (int i = 0; i < count; ++i) {
-        uint32_t wid;
-        if (!has_bytes(sizeof(wid))) break;
-        unpack(wid);
-        if (!wid) continue;
-
-        uint32_t proxy_wid;
-        if (!has_bytes(sizeof(proxy_wid))) break;
-        unpack(proxy_wid);
-
-        SLSTransactionOrderWindowGroup(transaction, proxy_wid, 1, wid);
-        SLSTransactionSetWindowSystemAlpha(transaction, wid, 0);
-    }
-    SLSTransactionCommit(transaction, 0);
-    CFRelease(transaction);
-}
-
-static void do_window_swap_proxy_out(char *message, char *end)
-{
-    int count = 0;
-    if (!has_bytes(sizeof(count))) return;
-    unpack(count);
-    if (!count) return;
-
-    CFTypeRef transaction = SLSTransactionCreate(SLSMainConnectionID());
-    for (int i = 0; i < count; ++i) {
-        uint32_t wid;
-        if (!has_bytes(sizeof(wid))) break;
-        unpack(wid);
-        if (!wid) continue;
-
-        uint32_t proxy_wid;
-        if (!has_bytes(sizeof(proxy_wid))) break;
-        unpack(proxy_wid);
-
-        SLSTransactionSetWindowSystemAlpha(transaction, wid, 1.0f);
-        SLSTransactionOrderWindowGroup(transaction, proxy_wid, 0, wid);
-    }
-    SLSTransactionCommit(transaction, 0);
-    CFRelease(transaction);
-}
-
 static void do_window_order(char *message, char *end)
 {
     if (!has_bytes(2 * sizeof(uint32_t) + sizeof(int))) return;
@@ -1146,17 +1129,14 @@ static void handle_message(int sockfd, char *message, int length)
     case SA_OPCODE_WINDOW_SCALE: {
         do_window_scale(message, end);
     } break;
-    case SA_OPCODE_WINDOW_SWAP_PROXY_IN: {
-        do_window_swap_proxy_in(message, end);
-    } break;
-    case SA_OPCODE_WINDOW_SWAP_PROXY_OUT: {
-        do_window_swap_proxy_out(message, end);
-    } break;
     case SA_OPCODE_WINDOW_LIST_SLIDE: {
         do_window_list_slide(message, end);
     } break;
     case SA_OPCODE_WINDOW_SLIDE_STOP: {
         do_window_slide_stop(message, end);
+    } break;
+    case SA_OPCODE_WINDOW_LIST_RESIZE: {
+        do_window_list_resize(message, end);
     } break;
     case SA_OPCODE_WINDOW_ORDER: {
         do_window_order(message, end);

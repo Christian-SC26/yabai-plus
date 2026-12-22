@@ -234,23 +234,6 @@ ANGRY_TEST(dispatchesWindowStickyAndFocusAndScaleCommandsSafely)
                      !scale_ok);
 }
 
-ANGRY_TEST(dispatchesWindowSwapProxyInAndOutCommandsSafely)
-{
-    char old_sock[MAXLEN];
-    memcpy(old_sock, g_sa_socket_file, sizeof(old_sock));
-    snprintf(g_sa_socket_file, sizeof(g_sa_socket_file), "%s", "/tmp/nonexistent_sa.socket");
-    struct window_animation anims[2] = {
-        { .wid = 101, .proxy = { .id = 201 }, .skip = false },
-        { .wid = 102, .proxy = { .id = 202 }, .skip = true }
-    };
-    bool in_ok = scripting_addition_swap_window_proxy_in(anims, 2);
-    bool out_ok = scripting_addition_swap_window_proxy_out(anims, 2);
-    memcpy(g_sa_socket_file, old_sock, sizeof(old_sock));
-    ANGRY_ASSERT_ALL("expected swap window proxy in and out commands to dispatch",
-                     !in_ok,
-                     !out_ok);
-}
-
 ANGRY_TEST(dispatchesWindowOrderInCommandSafely)
 {
     char old_sock[MAXLEN];
@@ -281,7 +264,20 @@ static void *fake_payload_thread(void *context)
     return NULL;
 }
 
-static bool fake_payload_slide(const char *version)
+static bool fake_payload_send_slide(void)
+{
+    struct window_order order = { .wid = 1, .order = -1, .other_wid = 2 };
+    struct window_slide slide = { .wid = 1 };
+    return scripting_addition_slide_window_list(1, &order, 1, &slide, 1);
+}
+
+static bool fake_payload_send_resizes(void)
+{
+    struct window_resize list[300] = {};
+    return scripting_addition_resize_window_list(list, array_count(list), 0.2f);
+}
+
+static bool fake_payload_receive(const char *version, bool (*send_messages)(void))
 {
     char old_sock[sizeof(g_sa_socket_file)];
     memcpy(old_sock, g_sa_socket_file, sizeof(old_sock));
@@ -300,9 +296,7 @@ static bool fake_payload_slide(const char *version)
         pthread_t thread;
         pthread_create(&thread, NULL, fake_payload_thread, NULL);
 
-        struct window_order order = { .wid = 1, .order = -1, .other_wid = 2 };
-        struct window_slide slide = { .wid = 1 };
-        result = scripting_addition_slide_window_list(1, &order, 1, &slide, 1);
+        result = send_messages();
 
         // NOTE: a message that is too short ends the thread.
         int fd = socket(AF_UNIX, SOCK_STREAM, 0);
@@ -321,14 +315,28 @@ static bool fake_payload_slide(const char *version)
 
 ANGRY_TEST(sendsNoSlideToAnOutdatedPayload)
 {
-    bool result = fake_payload_slide("3.1.0");
+    bool result = fake_payload_receive("3.1.0", fake_payload_send_slide);
     ANGRY_ASSERT(!result && g_fake_payload.count == 0,
                  "expected an outdated payload to get no slide, so that the windows are placed without it");
 }
 
 ANGRY_TEST(sendsOrderAndSlideInOneMessageToTheCurrentPayload)
 {
-    bool result = fake_payload_slide(OSAX_VERSION);
+    bool result = fake_payload_receive(OSAX_VERSION, fake_payload_send_slide);
     ANGRY_ASSERT(result && g_fake_payload.count == 1 && g_fake_payload.opcodes[0] == SA_OPCODE_WINDOW_LIST_SLIDE,
                  "expected the current payload to get the order and the moves in a single message");
+}
+
+ANGRY_TEST(sendsNoResizeToAnOutdatedPayload)
+{
+    bool result = fake_payload_receive("3.2.0", fake_payload_send_resizes);
+    ANGRY_ASSERT(!result && g_fake_payload.count == 0,
+                 "expected an outdated payload to get no resize, so that the windows get their frames without it");
+}
+
+ANGRY_TEST(sendsLongListOfResizesInSeveralMessages)
+{
+    bool result = fake_payload_receive(OSAX_VERSION, fake_payload_send_resizes);
+    ANGRY_ASSERT(result && g_fake_payload.count == 2 && g_fake_payload.opcodes[1] == SA_OPCODE_WINDOW_LIST_RESIZE,
+                 "expected a list that does not fit in one message to be sent in two");
 }

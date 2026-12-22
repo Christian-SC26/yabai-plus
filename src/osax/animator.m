@@ -444,9 +444,362 @@ static void moving_window_start(CFTypeRef transaction, struct window_slide *slid
     moving_window_place(transaction, slide, window->x.x, window->y.x);
 }
 
+//
+// NOTE: windows that get another frame (struct window_resize). The daemon asks the application for the new frame at
+// once, and the window is only shown in the frames between, by its transform.
+//
+// The application answers at some point in the middle, and the window server then shows the new size with the transform
+// of the old one until the next frame. So the window is hidden until it has its new size, below a picture of it that
+// takes its place, and the picture then fades out. A window that ends up with another size than the one it was asked
+// for, such as a terminal that only shows whole lines, goes to the frame it really has.
+//
+
+#define RESIZING_WINDOW_MAX    256
+#define RESIZING_WINDOW_STABLE 0.1  // seconds without a change, after which the application is done
+#define RESIZING_WINDOW_WAIT   0.25 // seconds after the end to wait for an application that did not do anything
+#define RESIZING_WINDOW_FADE   0.5  // of the duration
+
+struct picture
+{
+    uint32_t wid;
+    CGRect frame;
+};
+
+struct resizing_window
+{
+    uint32_t wid;
+    struct picture picture;
+    struct spring x, y, w, h;
+    CGRect to;
+    CGRect frame;  // as shown
+    CGRect bounds; // of the window itself
+    bool is_changed;
+    double change_time;
+    double duration;
+    double start;
+    double fade_start;
+    double fade; // from 0 to 1, how much of the window can be seen through the picture
+};
+
+static struct resizing_window resizing_windows[RESIZING_WINDOW_MAX];
+static int resizing_window_count;
+
+// NOTE: windows and pictures that are finished as soon as the transaction is committed.
+static uint32_t resized_windows[RESIZING_WINDOW_MAX];
+static int resized_window_count;
+static uint32_t unused_pictures[2 * RESIZING_WINDOW_MAX];
+static int unused_picture_count;
+
+//
+// NOTE: the frame a window got when it was asked for another one. The layout asks for the same frame again and again,
+// and nothing moves then.
+//
+static struct { uint32_t wid; CGRect to; CGRect bounds; } resize_results[RESIZING_WINDOW_MAX];
+
+static bool frame_equals(CGRect a, CGRect b)
+{
+    return fabs(a.origin.x - b.origin.x) < 1.0 && fabs(a.size.width  - b.size.width)  < 1.0 &&
+           fabs(a.origin.y - b.origin.y) < 1.0 && fabs(a.size.height - b.size.height) < 1.0;
+}
+
+// NOTE: maps from the display to the window.
+static CGAffineTransform frame_transform(CGSize size, CGRect frame)
+{
+    CGAffineTransform move  = CGAffineTransformMakeTranslation(-frame.origin.x, -frame.origin.y);
+    CGAffineTransform scale = CGAffineTransformMakeScale(size.width / fmax(frame.size.width, 1.0), size.height / fmax(frame.size.height, 1.0));
+    return CGAffineTransformConcat(move, scale);
+}
+
+static bool window_is_shown_in_place(uint32_t wid, CGRect bounds)
+{
+    CGAffineTransform transform;
+    if (SLSGetWindowTransform(SLSMainConnectionID(), wid, &transform) != kCGErrorSuccess) return true;
+    return CGAffineTransformEqualToTransform(transform, CGAffineTransformMakeTranslation(-bounds.origin.x, -bounds.origin.y));
+}
+
+static void picture_set_shadow(uint32_t wid, bool shadow)
+{
+    if (!shadow) SLSWindowSetShadowProperties(wid, (__bridge CFDictionaryRef) @{ @"com.apple.WindowShadowDensity" : @0 });
+}
+
+static struct picture picture_create(uint32_t wid)
+{
+    struct picture result = {};
+    int cid = SLSMainConnectionID();
+    if (SLSGetWindowBounds(cid, wid, &result.frame) != kCGErrorSuccess) return result;
+
+    CFArrayRef images = SLSHWCaptureWindowList(cid, &wid, 1, (1 << 11) | (1 << 8));
+    if (!images) return result;
+
+    if (CFArrayGetCount(images)) {
+        CFTypeRef region;
+        CGSNewRegionWithRect(&result.frame, &region);
+        CFTypeRef empty_region = CGRegionCreateEmptyRegion();
+
+        int level = 0;
+        uint64_t window_tags = 0;
+        uint64_t tags = 1ULL << 46;
+        SLSGetWindowLevel(cid, wid, &level);
+        SLSGetWindowTags(cid, wid, &window_tags, 64);
+        SLSNewWindowWithOpaqueShapeAndContext(cid, 2, region, empty_region, 13|(1 << 18), &tags, 0, 0, 64, &result.wid, NULL);
+        CFRelease(region);
+        CFRelease(empty_region);
+
+        if (result.wid) {
+            picture_set_shadow(result.wid, !(window_tags & (1 << 3)));
+            SLSSetWindowOpacity(cid, result.wid, 0);
+            SLSSetWindowResolution(cid, result.wid, 2.0);
+            SLSSetWindowLevel(cid, result.wid, level);
+            SLSSetWindowSubLevel(cid, result.wid, SLSGetWindowSubLevel(cid, wid));
+
+            // NOTE: the opacity of the window is part of the image.
+            CGRect rect = { CGPointZero, result.frame.size };
+            CGContextRef context = SLWindowContextCreate(cid, result.wid, NULL);
+            CGContextSetBlendMode(context, kCGBlendModeCopy);
+            CGContextDrawImage(context, rect, (CGImageRef) CFArrayGetValueAtIndex(images, 0));
+            CGContextFlush(context);
+            CGContextRelease(context);
+        }
+    }
+
+    CFRelease(images);
+    return result;
+}
+
+static int resizing_window_find(uint32_t wid)
+{
+    for (int i = 0; i < resizing_window_count; ++i) {
+        if (resizing_windows[i].wid == wid) return i;
+    }
+
+    return -1;
+}
+
+static void resizing_window_place(CFTypeRef transaction, struct resizing_window *window)
+{
+    SLSTransactionSetWindowTransform(transaction, window->picture.wid, 0, 0, frame_transform(window->picture.frame.size, window->frame));
+    SLSTransactionSetWindowAlpha(transaction, window->picture.wid, 1.0 - window->fade);
+    if (window->fade_start) SLSTransactionSetWindowTransform(transaction, window->wid, 0, 0, frame_transform(window->bounds.size, window->frame));
+}
+
+static void resizing_window_finish(CFTypeRef transaction, int index)
+{
+    struct resizing_window *window = &resizing_windows[index];
+    int result = window->wid % RESIZING_WINDOW_MAX;
+    resize_results[result].wid    = window->wid;
+    resize_results[result].to     = window->to;
+    resize_results[result].bounds = window->bounds;
+
+    SLSTransactionSetWindowTransform(transaction, window->wid, 0, 0, frame_transform(window->bounds.size, window->bounds));
+    SLSTransactionSetWindowSystemAlpha(transaction, window->wid, 1.0f);
+    SLSTransactionSetWindowAlpha(transaction, window->picture.wid, 0.0f);
+
+    if (resized_window_count < RESIZING_WINDOW_MAX) resized_windows[resized_window_count++] = window->wid;
+    if (unused_picture_count < 2 * RESIZING_WINDOW_MAX) unused_pictures[unused_picture_count++] = window->picture.wid;
+    resizing_windows[index] = resizing_windows[--resizing_window_count];
+}
+
+//
+// NOTE: call after the commit. A window that was moved just before it would keep the transform of its old place, and be
+// shown there from then on.
+//
+static void resizing_window_clean_up(void)
+{
+    int cid = SLSMainConnectionID();
+
+    for (int i = 0; i < resized_window_count; ++i) {
+        uint32_t wid = resized_windows[i];
+        for (int j = 0; j < 4; ++j) {
+            CGRect bounds;
+            if (SLSGetWindowBounds(cid, wid, &bounds) != kCGErrorSuccess || window_is_shown_in_place(wid, bounds)) break;
+            SLSSetWindowTransform(cid, wid, CGAffineTransformMakeTranslation(-bounds.origin.x, -bounds.origin.y));
+        }
+    }
+
+    for (int i = 0; i < unused_picture_count; ++i) {
+        SLSReleaseWindow(cid, unused_pictures[i]);
+    }
+
+    resized_window_count = 0;
+    unused_picture_count = 0;
+}
+
+static bool resizing_window_is_done(struct resizing_window *window, double time)
+{
+    if (frame_equals(window->bounds, window->to)) return true;
+    if (window->is_changed && time - window->change_time >= RESIZING_WINDOW_STABLE) return true;
+    return time - window->start >= window->duration + RESIZING_WINDOW_WAIT;
+}
+
+static void resizing_window_tick(CFTypeRef transaction, double time)
+{
+    int cid = SLSMainConnectionID();
+
+    for (int i = resizing_window_count - 1; i >= 0; --i) {
+        struct resizing_window *window = &resizing_windows[i];
+        if (!window->start) window->start = CACurrentMediaTime();
+
+        CGRect bounds;
+        uint8_t is_ordered_in = 0;
+        SLSWindowIsOrderedIn(cid, window->wid, &is_ordered_in);
+        if (!is_ordered_in || SLSGetWindowBounds(cid, window->wid, &bounds) != kCGErrorSuccess) {
+            resizing_window_finish(transaction, i);
+            continue;
+        }
+
+        if (!CGRectEqualToRect(bounds, window->bounds)) {
+            window->bounds      = bounds;
+            window->is_changed  = true;
+            window->change_time = time;
+        }
+
+        double t = time - window->start;
+        spring_advance(&window->x, t, window->duration);
+        spring_advance(&window->y, t, window->duration);
+        spring_advance(&window->w, t, window->duration);
+        spring_advance(&window->h, t, window->duration);
+
+        if (!window->fade_start && resizing_window_is_done(window, time)) {
+            window->fade_start = time;
+            picture_set_shadow(window->picture.wid, false);
+            SLSTransactionSetWindowSystemAlpha(transaction, window->wid, 1.0f);
+        }
+
+        window->fade = window->fade_start ? fmin((time - window->fade_start) / (window->duration * RESIZING_WINDOW_FADE), 1.0) : 0.0;
+        if (window->fade >= 1.0 && t >= window->duration) {
+            resizing_window_finish(transaction, i);
+            continue;
+        }
+
+        double fade = window->fade * window->fade * (3.0 - 2.0 * window->fade);
+        window->frame = CGRectMake(window->x.x + fade * (bounds.origin.x    - window->to.origin.x),
+                                   window->y.x + fade * (bounds.origin.y    - window->to.origin.y),
+                                   window->w.x + fade * (bounds.size.width  - window->to.size.width),
+                                   window->h.x + fade * (bounds.size.height - window->to.size.height));
+        resizing_window_place(transaction, window);
+    }
+}
+
+static void resizing_window_stop(CFTypeRef transaction, uint32_t wid)
+{
+    int index = resizing_window_find(wid);
+    if (index == -1) return;
+
+    SLSGetWindowBounds(SLSMainConnectionID(), wid, &resizing_windows[index].bounds);
+    resizing_window_finish(transaction, index);
+}
+
+static bool resizing_window_needs_picture(struct window_resize *resize)
+{
+    CGRect to = CGRectMake(resize->x, resize->y, resize->w, resize->h);
+
+    // NOTE: the picture of a window that already gave way to the window does not look like it anymore.
+    int index = resizing_window_find(resize->wid);
+    if (index != -1) return resizing_windows[index].fade > 0.5 && !frame_equals(resizing_windows[index].to, to);
+
+    CGRect bounds;
+    uint8_t is_ordered_in = 0;
+    SLSWindowIsOrderedIn(SLSMainConnectionID(), resize->wid, &is_ordered_in);
+    if (!is_ordered_in || SLSGetWindowBounds(SLSMainConnectionID(), resize->wid, &bounds) != kCGErrorSuccess) return false;
+    if (frame_equals(bounds, to)) return false;
+
+    int result = resize->wid % RESIZING_WINDOW_MAX;
+    if (resize_results[result].wid == resize->wid && frame_equals(resize_results[result].to, to) && frame_equals(resize_results[result].bounds, bounds)) return false;
+
+    // NOTE: a window that is shown as picture-in-picture (do_window_scale) stays that way.
+    return window_is_shown_in_place(resize->wid, bounds);
+}
+
+static void resizing_window_start(CFTypeRef transaction, struct window_resize *resize, struct picture picture, double duration)
+{
+    CGRect to = CGRectMake(resize->x, resize->y, resize->w, resize->h);
+    int index = resizing_window_find(resize->wid);
+    struct resizing_window *window;
+
+    if (index != -1) {
+        window = &resizing_windows[index];
+        if (picture.wid) {
+            SLSTransactionSetWindowAlpha(transaction, window->picture.wid, 0.0f);
+            unused_pictures[unused_picture_count++] = window->picture.wid;
+        } else if (frame_equals(window->to, to)) {
+            return;
+        }
+    } else if (picture.wid) {
+        window  = &resizing_windows[resizing_window_count++];
+        *window = (struct resizing_window) { .wid = resize->wid, .frame = picture.frame };
+    } else {
+        return;
+    }
+
+    if (picture.wid) window->picture = picture;
+    window->to          = to;
+    window->is_changed  = false;
+    window->change_time = 0;
+    window->duration    = duration;
+    window->start       = 0;
+    window->fade_start  = 0;
+    window->fade        = 0;
+    SLSGetWindowBounds(SLSMainConnectionID(), window->wid, &window->bounds);
+
+    spring_start(&window->x, window->frame.origin.x,    to.origin.x);
+    spring_start(&window->y, window->frame.origin.y,    to.origin.y);
+    spring_start(&window->w, window->frame.size.width,  to.size.width);
+    spring_start(&window->h, window->frame.size.height, to.size.height);
+
+    if (picture.wid) SLSTransactionOrderWindowGroup(transaction, picture.wid, 1, window->wid);
+    SLSTransactionSetWindowSystemAlpha(transaction, window->wid, 0.0f);
+    resizing_window_place(transaction, window);
+}
+
+//
+// NOTE: returns once the windows are covered, so that the daemon can change them. Taking the pictures is slow, and must
+// not hold up what is moving.
+//
+static void resizing_window_list_start(struct window_resize *list, int count, double duration)
+{
+    if (!animator.has_thread || duration <= 0.0) return;
+
+    bool needs_picture[count];
+    memset(needs_picture, 0, sizeof(needs_picture));
+    struct picture pictures[count];
+    memset(pictures, 0, sizeof(pictures));
+
+    pthread_mutex_lock(&animator.lock);
+    int space = RESIZING_WINDOW_MAX - resizing_window_count;
+    for (int i = 0; i < count; ++i) {
+        int index = moving_window_find(list[i].wid);
+        if (index != -1) moving_window_remove(index);
+        needs_picture[i] = space > 0 && resizing_window_needs_picture(&list[i]);
+        if (needs_picture[i]) --space;
+    }
+    pthread_mutex_unlock(&animator.lock);
+
+    bool *needs = needs_picture;
+    struct picture *result = pictures;
+    dispatch_apply(count, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^(size_t i) {
+        @autoreleasepool { if (needs[i]) result[i] = picture_create(list[i].wid); }
+    });
+
+    pthread_mutex_lock(&animator.lock);
+    CFTypeRef transaction = SLSTransactionCreate(SLSMainConnectionID());
+    for (int i = 0; i < count; ++i) {
+        resizing_window_start(transaction, &list[i], pictures[i], duration);
+    }
+    SLSTransactionCommit(transaction, 1);
+    CFRelease(transaction);
+    resizing_window_clean_up();
+
+    if (resizing_window_count) {
+        uint32_t did = 0, did_count = 0;
+        CGGetDisplaysWithPoint(CGPointMake(list[0].x + 0.5 * list[0].w, list[0].y + 0.5 * list[0].h), 1, &did, &did_count);
+        animator_wake(did_count ? did : CGMainDisplayID());
+    }
+    pthread_mutex_unlock(&animator.lock);
+}
+
 static bool animator_is_active(void)
 {
-    return space_animation.is_running || moving_window_count;
+    return space_animation.is_running || moving_window_count || resizing_window_count;
 }
 
 static void animator_tick(double time)
@@ -457,8 +810,10 @@ static void animator_tick(double time)
             CFTypeRef transaction = SLSTransactionCreate(SLSMainConnectionID());
             if (space_animation.is_running) space_animation_tick(transaction, time);
             moving_window_tick(transaction, time);
-            SLSTransactionCommit(transaction, 0);
+            resizing_window_tick(transaction, time);
+            SLSTransactionCommit(transaction, resized_window_count ? 1 : 0);
             CFRelease(transaction);
+            resizing_window_clean_up();
         }
         animator.last_tick = CACurrentMediaTime();
         bool is_active = animator_is_active();

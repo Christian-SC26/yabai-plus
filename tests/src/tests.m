@@ -884,27 +884,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(populatesCurrentUserLaunchdPlistPath)                           \
     ANGRY_ENTRY(executesSimpleBinaryViaSafeExecReturningZero)                   \
     ANGRY_ENTRY(initializesNotificationCenterDelegateAndIcon)                   \
-    ANGRY_ENTRY(computesEaseInSineBoundaryValues)                               \
-    ANGRY_ENTRY(computesEaseOutSineBoundaryValues)                              \
-    ANGRY_ENTRY(computesEaseInOutSineBoundaryValues)                           \
-    ANGRY_ENTRY(computesEaseInQuadBoundaryValues)                               \
-    ANGRY_ENTRY(computesEaseOutQuadBoundaryValues)                              \
-    ANGRY_ENTRY(computesEaseInOutQuadBoundaryValues)                            \
-    ANGRY_ENTRY(computesEaseInCubicBoundaryValues)                              \
-    ANGRY_ENTRY(computesEaseOutCubicBoundaryValues)                             \
-    ANGRY_ENTRY(computesEaseInOutCubicBoundaryValues)                           \
-    ANGRY_ENTRY(computesEaseInQuartBoundaryValues)                              \
-    ANGRY_ENTRY(computesEaseOutQuartBoundaryValues)                             \
-    ANGRY_ENTRY(computesEaseInOutQuartBoundaryValues)                           \
-    ANGRY_ENTRY(computesEaseInQuintBoundaryValues)                              \
-    ANGRY_ENTRY(computesEaseOutQuintBoundaryValues)                             \
-    ANGRY_ENTRY(computesEaseInOutQuintBoundaryValues)                           \
-    ANGRY_ENTRY(computesEaseInExpoBoundaryValues)                               \
-    ANGRY_ENTRY(computesEaseOutExpoBoundaryValues)                              \
-    ANGRY_ENTRY(computesEaseInOutExpoBoundaryValues)                           \
-    ANGRY_ENTRY(computesEaseInCircBoundaryValues)                               \
-    ANGRY_ENTRY(computesEaseOutCircBoundaryValues)                              \
-    ANGRY_ENTRY(computesEaseInOutCircBoundaryValues)                            \
     ANGRY_ENTRY(formatsOptionalBoolJsonValues)                                  \
     ANGRY_ENTRY(formatsBooleanJsonValues)                                       \
     ANGRY_ENTRY(determinesRootPrivilegesAccurately)                             \
@@ -920,7 +899,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(executesConfigurationFileSafelyWhenMissing)                      \
     ANGRY_ENTRY(resolvesPidFromAccessibilityElement)                            \
     ANGRY_ENTRY(reportsNoEnhancedUserInterfaceForTestProcess)                   \
-    ANGRY_ENTRY(restoresAlphaChannelInQuartzImage)                              \
     ANGRY_ENTRY(formatsDebugMessageIteratingTokens)                             \
     ANGRY_ENTRY(terminatesWithExitFailureOnError)                               \
     ANGRY_ENTRY(terminatesWithExitSuccessOnRequire)                             \
@@ -1340,6 +1318,8 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(performsValidationFailingWhenSocketIsAbsent)                    \
     ANGRY_ENTRY(sendsNoSlideToAnOutdatedPayload)                                \
     ANGRY_ENTRY(sendsOrderAndSlideInOneMessageToTheCurrentPayload)              \
+    ANGRY_ENTRY(sendsNoResizeToAnOutdatedPayload)                               \
+    ANGRY_ENTRY(sendsLongListOfResizesInSeveralMessages)                        \
     ANGRY_ENTRY(evaluatesSystemIntegrityProtectionCompatibility)                \
     ANGRY_ENTRY(attemptsMachLoaderPayloadInjection)                             \
     ANGRY_ENTRY(uninstallsScriptingAdditionWithPermissionChecks)                \
@@ -1350,7 +1330,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(dispatchesWindowMoveCommandSafely)                              \
     ANGRY_ENTRY(dispatchesWindowOpacityCommandsForInstantAndFade)               \
     ANGRY_ENTRY(dispatchesWindowStickyAndFocusAndScaleCommandsSafely)           \
-    ANGRY_ENTRY(dispatchesWindowSwapProxyInAndOutCommandsSafely)                \
     ANGRY_ENTRY(dispatchesWindowOrderInCommandSafely)                           \
     ANGRY_ENTRY(updatesApplicationOpenMenusCounterAndAdjustsFfm)                \
     ANGRY_ENTRY(processesWindowDidReceiveFocusUpdatingWindowManagerState)       \
@@ -1408,9 +1387,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(setsNormalWindowOpacityDirectly)                                \
     ANGRY_ENTRY(remembersRequestedWindowLayer)                                  \
     ANGRY_ENTRY(findsRankOfWindowInWindowList)                                  \
-    ANGRY_ENTRY(createsWindowProxySkippingNullImage)                            \
-    ANGRY_ENTRY(destroysWindowProxyCleaningUpResources)                         \
-    ANGRY_ENTRY(processesWindowAnimationListStepInThreadProc)                  \
     ANGRY_ENTRY(findsClosestManagedWindowInDirection)                          \
     ANGRY_ENTRY(findsPrevManagedWindowOnActiveSpace)                            \
     ANGRY_ENTRY(findsNextManagedWindowOnActiveSpace)                            \
@@ -1724,9 +1700,7 @@ static void tests_init_process(void)
     //
     g_pid = getpid();
     g_event_bytes = calloc(1, 0x100);
-    g_cv_host_clock_frequency = CVGetHostClockFrequency();
     SLSPerformAsynchronousBridgedWindowManagementOperation = tests_bridged_window_management_operation;
-    task_get_special_port(mach_task_self(), TASK_BOOTSTRAP_PORT, &g_bs_port);
     table_init(&g_process_manager.process, 125, hash_psn, compare_psn);
     signal(SIGPIPE, SIG_IGN);
 }

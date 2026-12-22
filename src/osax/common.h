@@ -10,7 +10,7 @@
 #define SA_SOCKET_PATH_FMT "/tmp/" YABAI_NAME "-sa_%s.socket"
 #define SA_SOCKET_BUFF_LEN 0x1000
 
-#define OSAX_VERSION                "3.2.0"
+#define OSAX_VERSION                "3.3.0"
 
 #define OSAX_ATTRIB_DOCK_SPACES     0x01
 #define OSAX_ATTRIB_DPPM            0x02
@@ -45,14 +45,13 @@ enum sa_opcode
     SA_OPCODE_WINDOW_SHADOW         = 0x0B,
     SA_OPCODE_WINDOW_FOCUS          = 0x0C,
     SA_OPCODE_WINDOW_SCALE          = 0x0D,
-    SA_OPCODE_WINDOW_SWAP_PROXY_IN  = 0x0E,
-    SA_OPCODE_WINDOW_SWAP_PROXY_OUT = 0x0F,
     SA_OPCODE_WINDOW_ORDER          = 0x10,
     SA_OPCODE_WINDOW_ORDER_IN       = 0x11,
     SA_OPCODE_WINDOW_LIST_TO_SPACE  = 0x12,
     SA_OPCODE_WINDOW_TO_SPACE       = 0x13,
     SA_OPCODE_WINDOW_LIST_SLIDE     = 0x14,
     SA_OPCODE_WINDOW_SLIDE_STOP     = 0x15,
+    SA_OPCODE_WINDOW_LIST_RESIZE    = 0x16,
 };
 
 enum space_animation_type
@@ -90,6 +89,15 @@ struct window_slide
     bool is_bounded;
     float min_center, max_center;
     float min_w, max_w;
+};
+
+//
+// NOTE: the other layouts. A window goes from the frame it has to this one, while its application changes the size.
+//
+struct window_resize
+{
+    uint32_t wid;
+    float x, y, w, h;
 };
 
 //

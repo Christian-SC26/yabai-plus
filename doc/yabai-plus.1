@@ -169,14 +169,6 @@ WINDOW_SEL\&  := prev | next | first | last | recent | mouse | largest | smalles
 DISPLAY_SEL := prev | next | first | last | recent | mouse | DIR_SEL | <arrangement index (1\-based)> | LABEL
 
 SPACE_SEL\&   := prev | next | first | last | recent | mouse | <mission\-control index (1\-based)> | LABEL
-
-EASING\&      := ease_in_sine\&  | ease_out_sine\&  | ease_in_out_sine\&  |
-               ease_in_quad\&  | ease_out_quad\&  | ease_in_out_quad\&  |
-               ease_in_cubic | ease_out_cubic | ease_in_out_cubic |
-               ease_in_quart | ease_out_quart | ease_in_out_quart |
-               ease_in_quint | ease_out_quint | ease_in_out_quint |
-               ease_in_expo\&  | ease_out_expo\&  | ease_in_out_expo\&  |
-               ease_in_circ\&  | ease_out_circ\&  | ease_in_out_circ
 .fam
 .fi
 .if n .RE
@@ -392,24 +384,13 @@ Opacity of an unfocused window.
 System Integrity Protection must be partially disabled.
 .RE
 .sp
-\fBwindow_animation_duration\fP [\fI<FLOAT_SEL>\fP]
+\fBwindow_animation_duration\fP [\fI<floating point number>\fP]
 .RS 4
-Duration of window frame animation.
+Duration of the change of a window to another frame, in seconds. 0.0 turns it off.
 .br
-If 0.0, the change in dimension is not animated.
+The scroll and accordion layouts use \fBlayout_animation_duration\fP.
 .br
-Requires Screen Recording permissions.
-.br
-System Integrity Protection must be partially disabled.
-.RE
-.sp
-\fBwindow_animation_easing\fP [\fI<EASING>\fP]
-.RS 4
-Easing function to use for window animations.
-.br
-See \c
-.URL "https://easings.net" "" ""
-for details.
+System Integrity Protection must be partially disabled. Default: 0.0.
 .RE
 .sp
 \fBinsert_feedback_color\fP [\fI0xAARRGGBB\fP]

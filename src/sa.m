@@ -490,7 +490,7 @@ out:
 // given number of entries; the Dock handles each entry on its own.
 //
 #define SA_PAYLOAD_SPACE(fixed) (SA_SOCKET_BUFF_LEN - (int)(sizeof(int16_t) + 1) - (int)(fixed))
-#define SA_SWAP_PROXY_MAX_COUNT SA_PAYLOAD_SPACE(sizeof(int)) / (int)(2 * sizeof(uint32_t))
+#define SA_LIST_RESIZE_MAX_COUNT SA_PAYLOAD_SPACE(sizeof(float) + sizeof(int)) / (int)sizeof(struct window_resize)
 #define SA_LIST_SLIDE_SPACE SA_PAYLOAD_SPACE(sizeof(uint32_t) + 2 * sizeof(int))
 #define SA_ORDER_IN_MAX_COUNT SA_PAYLOAD_SPACE(sizeof(int)) / (int)sizeof(uint32_t)
 #define SA_LIST_TO_SPACE_MAX_COUNT SA_PAYLOAD_SPACE(sizeof(uint64_t) + sizeof(int)) / (int)sizeof(uint32_t)
@@ -644,6 +644,31 @@ bool scripting_addition_slide_window_list(uint32_t did, struct window_order *ord
     return true;
 }
 
+//
+// NOTE: when this returns, the windows can get their new frames (struct window_resize) without that being seen.
+//
+bool scripting_addition_resize_window_list(struct window_resize *window_list, int window_count, float duration)
+{
+    if (scripting_addition_is_payload_outdated()) return false;
+
+    while (window_count) {
+        int count = min(window_count, SA_LIST_RESIZE_MAX_COUNT);
+
+        sa_payload_init();
+        pack(duration);
+        pack(count);
+        for (int i = 0; i < count; ++i) {
+            pack(window_list[i]);
+        }
+        if (!(sa_payload_send(SA_OPCODE_WINDOW_LIST_RESIZE))) return false;
+
+        window_list  += count;
+        window_count -= count;
+    }
+
+    return true;
+}
+
 bool scripting_addition_stop_window_slide(uint32_t wid)
 {
     sa_payload_init();
@@ -700,56 +725,6 @@ bool scripting_addition_scale_window(uint32_t wid, float x, float y, float w, fl
     pack(w);
     pack(h);
     return sa_payload_send(SA_OPCODE_WINDOW_SCALE);
-}
-
-bool scripting_addition_swap_window_proxy_in(struct window_animation *animation_list, int animation_count)
-{
-    uint32_t dummy_wid = 0;
-    bool result = true;
-    int start = 0;
-
-    do {
-        int count = min(animation_count - start, SA_SWAP_PROXY_MAX_COUNT);
-        sa_payload_init();
-        pack(count);
-        for (int i = start; i < start + count; ++i) {
-            if (__atomic_load_n(&animation_list[i].skip, __ATOMIC_RELAXED)) {
-                pack(dummy_wid);
-            } else {
-                pack(animation_list[i].wid);
-                pack(animation_list[i].proxy.id);
-            }
-        }
-        result &= (sa_payload_send(SA_OPCODE_WINDOW_SWAP_PROXY_IN));
-        start += count;
-    } while (start < animation_count);
-
-    return result;
-}
-
-bool scripting_addition_swap_window_proxy_out(struct window_animation *animation_list, int animation_count)
-{
-    uint32_t dummy_wid = 0;
-    bool result = true;
-    int start = 0;
-
-    do {
-        int count = min(animation_count - start, SA_SWAP_PROXY_MAX_COUNT);
-        sa_payload_init();
-        pack(count);
-        for (int i = start; i < start + count; ++i) {
-            if (__atomic_load_n(&animation_list[i].skip, __ATOMIC_RELAXED)) {
-                pack(dummy_wid);
-            } else {
-                pack(animation_list[i].wid);
-                pack(animation_list[i].proxy.id);
-            }
-        }
-        result &= (sa_payload_send(SA_OPCODE_WINDOW_SWAP_PROXY_OUT));
-        start += count;
-    } while (start < animation_count);
-
-    return result;
 }
 
 bool scripting_addition_order_window(uint32_t a_wid, int order, uint32_t b_wid)
@@ -820,7 +795,7 @@ bool scripting_addition_move_window_to_space(uint64_t sid, uint32_t wid)
 #undef pack
 #undef sa_payload_send
 #undef SA_PAYLOAD_SPACE
-#undef SA_SWAP_PROXY_MAX_COUNT
+#undef SA_LIST_RESIZE_MAX_COUNT
 #undef SA_LIST_SLIDE_SPACE
 #undef SA_ORDER_IN_MAX_COUNT
 #undef SA_LIST_TO_SPACE_MAX_COUNT

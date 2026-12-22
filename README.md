@@ -146,7 +146,6 @@ Every command and setting is documented in [doc/yabai-plus.asciidoc](doc/yabai-p
 
 - macOS 27 or later on Apple Silicon.
 - System Settings → Desktop & Dock → Mission Control: turn **on** "Displays have separate Spaces" and turn **off** "Automatically rearrange Spaces based on most recent use".
-- Window animations need Screen Recording permission. Nothing else does.
 - Do not disable the Finder desktop (`defaults write com.apple.finder CreateDesktop`). Without it, empty spaces cannot be focused.
 - Native tabs in NSDocument apps such as Finder and Terminal [do not tile correctly](https://github.com/asmvik/yabai/issues/68). Avoid tabs there, or make those windows float with a rule.
 - Disabling SIP lowers the security of your Mac. Read [Apple's notes on SIP](https://support.apple.com/en-us/HT204899) before you do it. The core features work with SIP enabled.

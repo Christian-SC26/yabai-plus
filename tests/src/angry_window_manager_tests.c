@@ -454,29 +454,6 @@ ANGRY_TEST(findsRankOfWindowInWindowList)
     ANGRY_ASSERT(rank == 1, "expected window 102 to have rank 1");
 }
 
-ANGRY_TEST(createsWindowProxySkippingNullImage)
-{
-    struct window_proxy proxy = { .image = NULL };
-    window_manager_create_window_proxy(0, 1.0f, &proxy);
-    ANGRY_ASSERT(proxy.id == 0, "expected create_window_proxy with null image to return early");
-}
-
-ANGRY_TEST(destroysWindowProxyCleaningUpResources)
-{
-    struct window_proxy proxy = { .image = NULL, .context = NULL, .id = 0 };
-    window_manager_destroy_window_proxy(0, &proxy);
-    ANGRY_ASSERT(proxy.id == 0, "expected destroy_window_proxy to clear proxy id");
-}
-
-ANGRY_TEST(processesWindowAnimationListStepInThreadProc)
-{
-    struct window_animation_context ctx = { .animation_count = 0, .animation_duration = 1.0f, .animation_clock = 1000 };
-    CVTimeStamp now = { .hostTime = 1000 };
-    CVTimeStamp out_time = { .hostTime = 1000 };
-    CVReturn ret = window_manager_animate_window_list_thread_proc(NULL, &now, &out_time, 0, NULL, &ctx);
-    ANGRY_ASSERT(ret == kCVReturnSuccess, "expected animate_window_list_thread_proc to return success");
-}
-
 ANGRY_TEST(findsClosestManagedWindowInDirection)
 {
     struct window win = { .id = 9320 };
