@@ -261,3 +261,74 @@ ANGRY_TEST(dispatchesWindowOrderInCommandSafely)
     memcpy(g_sa_socket_file, old_sock, sizeof(old_sock));
     ANGRY_ASSERT(!ordered, "expected order window in command to dispatch payload");
 }
+
+static struct { int sockfd; const char *version; char opcodes[8]; int count; } g_fake_payload;
+
+static void *fake_payload_thread(void *context)
+{
+    for (int fd; (fd = accept(g_fake_payload.sockfd, NULL, NULL)) != -1; close(fd)) {
+        char bytes[SA_SOCKET_BUFF_LEN];
+        if (recv(fd, bytes, sizeof(bytes), 0) < 3) break;
+
+        if (bytes[2] == SA_OPCODE_HANDSHAKE) {
+            char rsp[32] = {0};
+            snprintf(rsp, sizeof(rsp), "%s", g_fake_payload.version);
+            send(fd, rsp, strlen(rsp) + 1 + sizeof(uint32_t) + 1, 0);
+        } else if (g_fake_payload.count < (int) array_count(g_fake_payload.opcodes)) {
+            g_fake_payload.opcodes[g_fake_payload.count++] = bytes[2];
+        }
+    }
+    return NULL;
+}
+
+static bool fake_payload_slide(const char *version)
+{
+    char old_sock[sizeof(g_sa_socket_file)];
+    memcpy(old_sock, g_sa_socket_file, sizeof(old_sock));
+    snprintf(g_sa_socket_file, sizeof(g_sa_socket_file), "/tmp/yabai-plus-tests-fake-sa-%d.socket", getpid());
+    unlink(g_sa_socket_file);
+
+    bool result = false;
+    g_sa_payload_is_current = false;
+    memset(&g_fake_payload, 0, sizeof(g_fake_payload));
+    g_fake_payload.version = version;
+    g_fake_payload.sockfd  = socket(AF_UNIX, SOCK_STREAM, 0);
+    struct sockaddr_un address = { .sun_family = AF_UNIX };
+    snprintf(address.sun_path, sizeof(address.sun_path), "%s", g_sa_socket_file);
+
+    if (bind(g_fake_payload.sockfd, (struct sockaddr *) &address, sizeof(address)) == 0 && listen(g_fake_payload.sockfd, 8) == 0) {
+        pthread_t thread;
+        pthread_create(&thread, NULL, fake_payload_thread, NULL);
+
+        struct window_order order = { .wid = 1, .order = -1, .other_wid = 2 };
+        struct window_slide slide = { .wid = 1 };
+        result = scripting_addition_slide_window_list(1, &order, 1, &slide, 1);
+
+        // NOTE: a message that is too short ends the thread.
+        int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+        connect(fd, (struct sockaddr *) &address, sizeof(address));
+        shutdown(fd, SHUT_WR);
+        pthread_join(thread, NULL);
+        close(fd);
+    }
+
+    close(g_fake_payload.sockfd);
+    unlink(g_sa_socket_file);
+    memcpy(g_sa_socket_file, old_sock, sizeof(old_sock));
+    g_sa_payload_is_current = false;
+    return result;
+}
+
+ANGRY_TEST(sendsNoSlideToAnOutdatedPayload)
+{
+    bool result = fake_payload_slide("3.1.0");
+    ANGRY_ASSERT(!result && g_fake_payload.count == 0,
+                 "expected an outdated payload to get no slide, so that the windows are placed without it");
+}
+
+ANGRY_TEST(sendsOrderAndSlideInOneMessageToTheCurrentPayload)
+{
+    bool result = fake_payload_slide(OSAX_VERSION);
+    ANGRY_ASSERT(result && g_fake_payload.count == 1 && g_fake_payload.opcodes[0] == SA_OPCODE_WINDOW_LIST_SLIDE,
+                 "expected the current payload to get the order and the moves in a single message");
+}

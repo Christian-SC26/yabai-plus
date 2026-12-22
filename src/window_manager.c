@@ -1705,12 +1705,18 @@ void window_manager_transfer_key_window(ProcessSerialNumber *window_psn, uint32_
     window_manager_make_key_window(window_psn, window_id);
 }
 
-static bool window_manager_linear_window_is_past_edge(struct window_manager *wm, struct window *window, uint32_t *did, CGRect *frame)
+static struct view *window_manager_visible_linear_view(struct window_manager *wm, struct window *window)
 {
-    if (!window || !window->placed_size.width) return false;
+    if (!window || !window->placed_size.width) return NULL;
 
     struct view *view = window_manager_find_managed_window(wm, window);
-    if (!view || !view_is_linear_layout(view) || !space_is_visible(view->sid)) return false;
+    return view && view_is_linear_layout(view) && space_is_visible(view->sid) ? view : NULL;
+}
+
+static bool window_manager_linear_window_is_past_edge(struct window_manager *wm, struct window *window, uint32_t *did, CGRect *frame)
+{
+    struct view *view = window_manager_visible_linear_view(wm, window);
+    if (!view) return false;
     if (SLSGetWindowBounds(g_connection, window->id, frame) != kCGErrorSuccess) return false;
 
     *did = space_display_id(view->sid);
@@ -1837,6 +1843,23 @@ bool window_manager_focus_window_uncovered(struct window_manager *wm, struct win
     return true;
 }
 
+//
+// NOTE: a scrolled window that is out of view is behind one that is in view, and would show on top of it from the time it
+// is raised until the layout is updated. It goes past the edge first, which is where it slides in from. On other displays
+// it can not be there (view_flush_linear).
+//
+static void window_manager_unpark_linear_window(struct window_manager *wm, struct window *window)
+{
+    struct view *view = window_manager_visible_linear_view(wm, window);
+    if (!view || !window->is_parked || space_display_id(view->sid) != CGMainDisplayID()) return;
+
+    struct window_node *node = view_find_window_node(view, window->id);
+    if (!node || !node->is_parked || node->window_order[0] != window->id || node->parked_x != node->area.x) return;
+
+    window_manager_cancel_window_slide(window->id);
+    scripting_addition_move_window(window->id, (int) node->parked_x, (int) node->area.y);
+}
+
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 void window_manager_focus_window_with_raise(ProcessSerialNumber *window_psn, uint32_t window_id, AXUIElementRef window_ref)
@@ -1846,14 +1869,14 @@ void window_manager_focus_window_with_raise(ProcessSerialNumber *window_psn, uin
     //
     // NOTE: even if it is held, a window that moves itself as it is raised covers the others for a frame. Applications
     // do not notice when it is ordered through the scripting-addition. Activating the application as a whole would
-    // bring back its last used window instead, and within the one that has focus already it takes a raise to change
-    // the window.
+    // also raise its last used window, which can be out of view behind another one and shows on top of it until the
+    // layout is updated. Within the application that has focus already it takes a raise to change the window.
     //
-    uint32_t did;
-    CGRect frame;
     struct window *window = window_manager_find_window(&g_window_manager, window_id);
+    window_manager_unpark_linear_window(&g_window_manager, window);
+
     if (!psn_equals(window_psn, &g_window_manager.focused_window_psn) &&
-        window_manager_linear_window_is_past_edge(&g_window_manager, window, &did, &frame) &&
+        window_manager_visible_linear_view(&g_window_manager, window) &&
         scripting_addition_order_window(window_id, 1, 0)) {
         window_manager_focus_window_without_raise(window_psn, window_id);
         return;

@@ -587,11 +587,38 @@ bool scripting_addition_move_window(uint32_t wid, int x, int y)
 }
 
 //
+// NOTE: sending a message succeeds whatever the payload makes of it, and one from before an update keeps running in the
+// Dock until --load-sa runs. It would take this message for another one, so ask for its version first. A payload is only
+// ever replaced by a newer one, so once is enough.
+//
+static bool g_sa_payload_is_current;
+
+static bool scripting_addition_is_payload_outdated(void)
+{
+    static bool is_reported;
+    if (g_sa_payload_is_current) return false;
+
+    uint32_t attrib = 0;
+    char version[SA_SOCKET_BUFF_LEN] = {0};
+    if (!scripting_addition_request_handshake(version, &attrib)) return false;
+
+    g_sa_payload_is_current = string_equals(version, OSAX_VERSION);
+    if (!g_sa_payload_is_current && !is_reported) {
+        is_reported = true;
+        notify("scripting-addition", "payload v%s is outdated (expected v%s), run 'sudo yabai-plus --load-sa'", version, OSAX_VERSION);
+    }
+
+    return !g_sa_payload_is_current;
+}
+
+//
 // NOTE: orders windows as they start to move. All of the order changes at once, but it can be seen a few milliseconds
-// after the moves (WINDOW_HELD_MS).
+// after the moves (WINDOW_HELD_MS). Returns false when there is no payload that knows the message.
 //
 bool scripting_addition_slide_window_list(uint32_t did, struct window_order *order_list, int order_count, struct window_slide *window_list, int window_count)
 {
+    if (scripting_addition_is_payload_outdated()) return false;
+
     do {
         int orders = min(order_count, SA_LIST_SLIDE_SPACE / (int)sizeof(struct window_order));
         int slides = min(window_count, (SA_LIST_SLIDE_SPACE - orders * (int)sizeof(struct window_order)) / (int)sizeof(struct window_slide));
