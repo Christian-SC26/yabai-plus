@@ -8,7 +8,7 @@ yabai+ arranges windows with binary space partitioning and lets you control wind
 
 <img align="right" width="40%" src="assets/screenshot.png" alt="Two code editor windows tiled side by side by yabai, with a floating terminal window on top">
 
-**Status:** early. There are no releases yet, so build it from source. The command is still called `yabai`, and commands and config format match the original. Tested on macOS 27.3.
+**Status:** early. There are no releases yet, so build it from source. The command is still called `yabai`, and commands and config format match the original. Developed on macOS 27.3.
 
 ## Real fullscreen
 
