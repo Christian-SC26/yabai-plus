@@ -10,7 +10,7 @@
 #define SA_SOCKET_PATH_FMT "/tmp/" YABAI_NAME "-sa_%s.socket"
 #define SA_SOCKET_BUFF_LEN 0x1000
 
-#define OSAX_VERSION                "3.3.6"
+#define OSAX_VERSION                "3.3.7"
 
 #define OSAX_ATTRIB_DOCK_SPACES     0x01
 #define OSAX_ATTRIB_DPPM            0x02
@@ -92,7 +92,7 @@ struct window_slide
 };
 
 //
-// NOTE: the other layouts. A window goes from the frame it has to this one, while its application changes the size.
+// NOTE: windows that change their size. A window goes from the frame it has to this one, while its application changes the size.
 //
 struct window_resize
 {

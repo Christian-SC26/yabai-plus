@@ -2622,6 +2622,69 @@ static bool view_scroll_can_keep_size(struct view *view, struct area area, CGSiz
     return size.width <= view->root->area.w && fabs(size.width - area.w) <= room && fabs(size.height - area.h) < 1.0;
 }
 
+struct window_late_size
+{
+    struct window *window;
+    struct area area;
+    float fit_x, fit_y;
+};
+
+//
+// NOTE: a window that changes its size has to be where the new one fits (view_flush_linear), which can be somewhere else
+// than where it is and where it goes. The scripting-addition shows a picture on the way instead, along with the others that
+// slide. The application takes a while to change the size, so that is left for when everything moves.
+//
+static bool view_can_show_resize(struct window_node *node, struct window *window, struct area area, CGRect frame)
+{
+    if (node->is_parked || window->is_parked || !window->placed_size.width) return false;
+    if (g_mouse_state.window || window->application->is_hidden)             return false;
+
+    bool same_size = fabs(frame.size.width - area.w) < 1.0 && fabs(frame.size.height - area.h) < 1.0;
+    if (same_size) return false;
+
+    bool same_request = window->placed_size.width == area.w && window->placed_size.height == area.h;
+    return !same_request || window->placed_attempts < WINDOW_PLACED_MAX_ATTEMPTS;
+}
+
+static struct window_resize *view_show_resizes(struct view *view, uint32_t did)
+{
+    struct window_resize *list = NULL;
+    for (struct window_node *node = window_node_find_first_leaf(view->root); node; node = window_node_find_next_leaf(node)) {
+        struct window *window = window_node_is_occupied(node) ? window_manager_find_window(&g_window_manager, node->window_order[0]) : NULL;
+        if (!window) continue;
+
+        CGRect frame;
+        struct area area = window_node_window_area(node);
+        if (SLSGetWindowBounds(g_connection, window->id, &frame) != kCGErrorSuccess) continue;
+        if (window_is_on_other_display(frame, did) || !view_can_show_resize(node, window, area, frame)) continue;
+
+        ts_buf_push(list, ((struct window_resize) { window->id, area.x, area.y, area.w, area.h }));
+    }
+
+    if (!list || !scripting_addition_resize_window_list(list, ts_buf_len(list), g_window_manager.layout_animation_duration)) return NULL;
+    return list;
+}
+
+static void view_set_late_sizes(uint32_t did, struct window_late_size *list, int count)
+{
+    if (!count) return;
+
+    int slide_count = 0;
+    struct window_slide *slide_list = ts_alloc_list(struct window_slide, count);
+    for (int i = 0; i < count; ++i) {
+        struct window *window = list[i].window;
+        struct area area = list[i].area;
+        window_manager_set_window_frame(window, list[i].fit_x, list[i].fit_y, area.w, area.h);
+        window_add_requested_width(window, area.w);
+        ++window->placed_attempts;
+        view_schedule_placed_check(window->id);
+
+        if (list[i].fit_x == area.x && list[i].fit_y == area.y) continue;
+        slide_list[slide_count++] = (struct window_slide) { .wid = window->id, .is_jump = true, .end_x = area.x, .end_y = area.y, .w = area.w, .h = area.h };
+    }
+    if (slide_count) window_manager_slide_windows(did, NULL, 0, slide_list, slide_count);
+}
+
 //
 // NOTE: a change of focus lays out the whole view again, but only moves windows, so the windows themselves are
 // moved through the scripting-addition instead of animating a picture of them: they keep their shadow and corners,
@@ -2663,6 +2726,14 @@ static void view_flush_linear(struct view *view)
         view->ordered_window_id = focused_id;
         if (view_find_window_node(view, focused_id)) view_schedule_placed_check(focused_id);
     }
+
+    // NOTE: beside another display a window can not be just anywhere while it changes its size (window_slide_bound_x).
+    bool can_show_resizes = view_did && !is_other_display && !is_tracked && !neighbors.left && !neighbors.right && g_window_manager.layout_animation_duration > 0.0f;
+    struct window_resize *resize_list  = can_show_resizes ? view_show_resizes(view, view_did) : NULL;
+
+    // NOTE: not a ts_buf, as only the last one of those can grow, and that is slide_list.
+    int late_count = 0;
+    struct window_late_size *late_list = resize_list ? ts_alloc_list(struct window_late_size, ts_buf_len(resize_list)) : NULL;
 
     for (struct window_node *node = window_node_find_first_leaf(view->root); node; node = window_node_find_next_leaf(node)) {
         struct window *window = window_node_is_occupied(node) ? window_manager_find_window(&g_window_manager, node->window_order[0]) : NULL;
@@ -2716,10 +2787,21 @@ static void view_flush_linear(struct view *view)
         // application does not want the size.
         //
         bool is_elsewhere = view_did && window_is_on_other_display(frame, view_did);
+        bool is_late = false;
+        for (int i = 0; i < ts_buf_len(resize_list); ++i) is_late |= resize_list[i].wid == window->id;
         if (is_elsewhere || (!same_size && window->placed_attempts < WINDOW_PLACED_MAX_ATTEMPTS)) {
             float max_x = view->root->area.x + view->root->area.w - area.w;
             float fit_x = max(min(area.x, max_x), view->root->area.x);
             float fit_y = view->layout == VIEW_SCROLL ? node->area.y : view->root->area.y;
+
+            if (is_late) {
+                window->slide_end    = 0;
+                window->placed_x     = area.x;
+                window->placed_y     = area.y;
+                window->frame.origin = CGPointMake(area.x, area.y);
+                late_list[late_count++] = (struct window_late_size) { window, area, fit_x, fit_y };
+                continue;
+            }
 
             // NOTE: it is given its size where it is, so it has to be where the center stays on the display with both.
             if (slide.is_bounded && !is_elsewhere) {
@@ -2803,9 +2885,13 @@ static void view_flush_linear(struct view *view)
         window->frame.origin = CGPointMake(area.x, area.y);
     }
 
-    if (!order_list && !slide_list) return;
+    if (!order_list && !slide_list) {
+        view_set_late_sizes(view_did, late_list, late_count);
+        return;
+    }
 
     bool result = window_manager_slide_windows(view_did ? view_did : CGMainDisplayID(), order_list, ts_buf_len(order_list), slide_list, ts_buf_len(slide_list));
+    view_set_late_sizes(view_did, late_list, late_count);
     if (result) {
         g_linear_order_failed = false;
         return;

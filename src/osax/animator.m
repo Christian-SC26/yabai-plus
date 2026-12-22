@@ -803,6 +803,12 @@ static void resizing_window_tick(CFTypeRef transaction, double time)
     }
 }
 
+static bool resizing_window_goes_to(uint32_t wid, float x, float y)
+{
+    int index = resizing_window_find(wid);
+    return index != -1 && fabs(resizing_windows[index].to.origin.x - x) < 1.0 && fabs(resizing_windows[index].to.origin.y - y) < 1.0;
+}
+
 static void resizing_window_stop(CFTypeRef transaction, uint32_t wid)
 {
     int index = resizing_window_find(wid);
