@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Removed
+- **Support for macOS 11 to 26 and for Intel Macs**: yabai+ needs macOS 27 on Apple Silicon. The version of the scripting addition changes to 3.0.0
+
 ### Added
 - **`space_animation_duration`**: slides from one space to the next when yabai focuses a space, like the swipe of macOS, for as many seconds as given (0.0, the default, turns it off). The spaces themselves move, so windows keep their shadows and Screen Recording access is not needed. Focus changes at the start of the slide, and focusing another space during it goes on from there. This needs the scripting addition, whose version changes to 2.1.47
 - **Column width in the `scroll` layout**: resizing a window with the mouse or `window --resize` changes the width of its column, and the other columns move over instead of being squeezed. `--resize abs:<width>:0` sets a width, `space --balance` puts all columns back to `scroll_column_width` ([#39](https://github.com/Christian-SC26/yabai/issues/39))

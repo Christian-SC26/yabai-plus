@@ -1,19 +1,18 @@
-# yabai (macOS 27 fork)
+# yabai+
 
-A maintained fork of [yabai](https://github.com/asmvik/yabai) that works on macOS 27: instant space switching with SIP on or off, signed and notarized builds.
+A tiling window manager for macOS 27 and later on Apple Silicon. It started as a fork of [yabai](https://github.com/asmvik/yabai) and is now a project of its own: no support for older systems, and room for its own layouts, animations and fullscreen mode.
 
-[![Latest release](https://img.shields.io/github/v/release/Christian-SC26/yabai?color=green)](https://github.com/Christian-SC26/yabai/releases)
-[![License: MIT](https://img.shields.io/github/license/Christian-SC26/yabai.svg?color=green)](LICENSE.txt)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE.txt)
 
-yabai is a tiling window manager for macOS. It arranges windows with binary space partitioning and lets you control windows, spaces and displays from the command line. Bind those commands to keys with [skhd](https://github.com/asmvik/skhd) or a similar tool.
+yabai+ arranges windows with binary space partitioning and lets you control windows, spaces and displays from the command line. Bind those commands to keys with [skhd](https://github.com/asmvik/skhd) or a similar tool.
 
 <img align="right" width="40%" src="assets/screenshot.png" alt="Two code editor windows tiled side by side by yabai, with a floating terminal window on top">
 
-**Status:** maintained. Commands and config format match upstream. I test fixes on macOS 27.3.
+**Status:** early. There are no releases yet, so build it from source. The command is still called `yabai`, and commands and config format match the original. Tested on macOS 27.3.
 
 ## Real fullscreen
 
-New in this fork: fullscreen without a new space. `yabai -m window --toggle real-fullscreen` stretches a window across the whole display, menu bar and camera-notch row included, on the space it is on. While the window has focus, its app hides the menu bar and Dock, or shows them when the mouse reaches the edge. The title bar can go too. A tiled window leaves its tile to the other windows and takes it back when it leaves real fullscreen.
+Fullscreen without a new space. `yabai -m window --toggle real-fullscreen` stretches a window across the whole display, menu bar and camera-notch row included, on the space it is on. While the window has focus, its app hides the menu bar and Dock, or shows them when the mouse reaches the edge. The title bar can go too. A tiled window leaves its tile to the other windows and takes it back when it leaves real fullscreen.
 
 yabai loads a small library into the app for this, so it needs the [scripting addition](#scripting-addition-optional) and one more sudoers row:
 
@@ -54,7 +53,7 @@ What to expect:
 
 Real fullscreen is a port of [RealFullScreen](https://github.com/Christian-SC26/RealFullScreen). Options and rule keys: `man yabai`.
 
-## What's different from upstream
+## What's different from yabai
 
 - **Real fullscreen.** A window fills the whole display without a new space, with the menu bar, Dock and title bar hidden. Pick apps and options with rules. See [Real fullscreen](#real-fullscreen).
 - **`scroll` and `accordion` layouts.** `scroll` keeps windows in a horizontal row that moves with focus. `accordion` expands the focused window and keeps the title bars of the others in view. Set one with `yabai -m space --layout scroll`. The windows slide to their place if the scripting addition is loaded.
@@ -66,18 +65,23 @@ Real fullscreen is a port of [RealFullScreen](https://github.com/Christian-SC26/
 - **Native macOS tabs in one tile (7.3.0).** With `window_native_tabs on`, the tabs of Terminal, Finder, Ghostty and other apps with native tabs share one tile, so opening, switching and closing tabs no longer changes the layout ([#9](https://github.com/Christian-SC26/yabai/issues/9)).
 - **Mouse.** BSP splits resize live while you drag (`mouse_bsp_live_resize`). The mouse event tap runs on its own thread, so clicks are not dropped while an app blocks the Accessibility API.
 - **Sessions and layouts.** `yabai -m space --save-session`, `--load-session`, `--save-layout` and `--load-layout` save and restore spaces and window trees.
-- **Signed and notarized releases.** Each release binary carries a Developer ID signature and Apple notarization.
 
 Full list with issue links: [CHANGELOG.md](CHANGELOG.md).
 
 ## Install
 
-With Homebrew:
+Build it from source. This needs the Xcode command line tools:
 
 ```sh
-brew install christian-sc26/formulae/yabai
-yabai --start-service
+git clone https://github.com/Christian-SC26/yabai-plus.git
+cd yabai-plus
+make install    # optimized build in ./bin/yabai
+make sign       # signs it with your Developer ID, or ad hoc without one
 ```
+
+Copy `bin/yabai` to a directory in your `PATH` and run `yabai --start-service`.
+
+yabai+ uses the same command name, config file, service and scripting addition as yabai, so the two can not run side by side. Stop and uninstall the other one first (`yabai --stop-service`).
 
 macOS asks for Accessibility access on first launch. The entry to allow is `~/Library/Application Support/yabai/yabai`:
 
@@ -86,35 +90,7 @@ macOS asks for Accessibility access on first launch. The entry to allow is `~/Li
 
 Then run `yabai --restart-service`.
 
-Use the full name `christian-sc26/formulae/yabai` in every brew command. If the upstream tap `asmvik/formulae` is also installed, `brew upgrade yabai` stops with "Formulae found in multiple taps".
-
-To upgrade:
-
-```sh
-brew upgrade christian-sc26/formulae/yabai
-yabai --restart-service
-```
-
 The service runs a copy of yabai at `~/Library/Application Support/yabai/yabai`, and `yabai --start-service` or `--restart-service` refreshes that copy. macOS keeps Accessibility and Screen Recording access by path and signature, so access granted once stays after upgrades. Run `yabai --restart-service` after every upgrade so the service picks up the new version.
-
-Coming from a release before 7.9.0, grant access once more for the new path, then remove the old `yabai` entries from the Accessibility / System & App Protection Override list.
-
-### Switching from upstream yabai
-
-```sh
-yabai --stop-service
-brew uninstall yabai
-brew install christian-sc26/formulae/yabai
-yabai --start-service
-```
-
-### Without Homebrew
-
-Universal binaries (Apple Silicon and Intel) are on the [releases page](https://github.com/Christian-SC26/yabai/releases). The install script downloads the current release and checks its SHA-256:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/Christian-SC26/yabai/master/scripts/install.sh | sh
-```
 
 ### Scripting addition (optional)
 
@@ -132,7 +108,7 @@ yabai reads `~/.config/yabai/yabairc` on start. Copy the example config as a sta
 
 ```sh
 mkdir -p ~/.config/yabai
-cp "$(brew --prefix)/share/yabai/examples/yabairc" ~/.config/yabai/yabairc
+cp examples/yabairc ~/.config/yabai/yabairc
 ```
 
 Common commands:
@@ -149,16 +125,16 @@ Every command and setting is documented in [doc/yabai.asciidoc](doc/yabai.asciid
 
 ## Requirements and caveats
 
-- macOS 11 Big Sur or later on Intel, macOS 12 Monterey or later on Apple Silicon.
+- macOS 27 or later on Apple Silicon.
 - System Settings → Desktop & Dock → Mission Control: turn **on** "Displays have separate Spaces" and turn **off** "Automatically rearrange Spaces based on most recent use".
 - Window animations need Screen Recording permission. Nothing else does.
 - Do not disable the Finder desktop (`defaults write com.apple.finder CreateDesktop`). Without it, empty spaces cannot be focused.
 - Native tabs in NSDocument apps such as Finder and Terminal [do not tile correctly](https://github.com/asmvik/yabai/issues/68). Avoid tabs there, or make those windows float with a rule.
 - Disabling SIP lowers the security of your Mac. Read [Apple's notes on SIP](https://support.apple.com/en-us/HT204899) before you do it. The core features work with SIP enabled.
 
-## When to use upstream instead
+## On an older macOS or an Intel Mac
 
-If you are not on macOS 27 and upstream yabai works for you, stay with [asmvik/yabai](https://github.com/asmvik/yabai). Its author maintains the project and the wiki. This fork follows upstream and adds fixes on top.
+Use [asmvik/yabai](https://github.com/asmvik/yabai), or [the macOS 27 fork](https://github.com/Christian-SC26/yabai) that this project comes from. Both still support them.
 
 ## License and credits
 

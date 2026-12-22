@@ -315,7 +315,6 @@ ANGRY_TEST(reportsUnknownWindowAsNotOnActiveSpace) {
 
 ANGRY_TEST(swapsSpaceWithSpaceOnSameAndCrossDisplay) {
     uint64_t sid = space_manager_active_space();
-    uint32_t did = display_manager_main_display_id();
     enum space_op_error err_same = space_manager_swap_space_with_space(sid, sid);
     enum space_op_error err_swap = space_manager_swap_space_with_space_on_display(sid, sid);
     ANGRY_ASSERT_ALL("space swap operations failed",
