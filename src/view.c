@@ -2590,6 +2590,12 @@ static void view_remember_places(struct view *view)
 
             if (window->place.sid != view->sid) window->place = (struct window_place) { .sid = view->sid };
             window->place.rank = rank[index];
+            if (view->layout == VIEW_SCROLL) {
+                window->place.column_width             = window->column_width;
+                window->place.column_width_before_zoom = window->column_width_before_zoom;
+                window->place.is_zoom_peek             = window->is_zoom_peek;
+                window->place.is_expanded              = window->is_column_expanded;
+            }
             if (column_id) {
                 window->place.column_id     = column_id;
                 window->place.column_height = window_node_column_height(node);
@@ -2630,6 +2636,19 @@ static bool view_scroll_rejoin_column(struct view *view, struct window_node *oth
 bool view_remembers_window(struct view *view, struct window *window)
 {
     return view_is_linear_layout(view) && view->sid && window->place.sid == view->sid;
+}
+
+//
+// NOTE: a stack gives all of its windows the column of the first one, and a space can be one for a moment at the start.
+//
+static void view_restore_column(struct view *view, struct window *window)
+{
+    if (view->layout != VIEW_SCROLL || !view_remembers_window(view, window)) return;
+
+    window->column_width             = window->place.column_width;
+    window->column_width_before_zoom = window->place.column_width_before_zoom;
+    window->is_zoom_peek             = window->place.is_zoom_peek;
+    window->is_column_expanded       = window->place.is_expanded;
 }
 
 static struct window_node *view_add_window_at_its_place(struct view *view, struct window *window)
@@ -3820,6 +3839,8 @@ void view_stack_window_node(struct window_node *node, struct window *window)
 
 struct window_node *view_add_window_node_with_insertion_point(struct view *view, struct window *window, uint32_t insertion_point)
 {
+    if (!insertion_point && !view->insertion_point) view_restore_column(view, window);
+
     if (!window_node_is_occupied(view->root) &&
         window_node_is_leaf(view->root)) {
         view->root->window_list[0] = window->id;

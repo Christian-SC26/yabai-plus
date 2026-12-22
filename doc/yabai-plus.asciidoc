@@ -492,7 +492,7 @@ COMMAND
     Print the current BSP tree layout, padding, and gaps of the selected space as JSON to stdout.
 
 *--save-session* ['<NAME_OR_PATH>']::
-    Save the complete workspace session across all displays and spaces (layouts, paddings, gaps, and open applications) to a JSON file. +
+    Save the complete workspace session across all displays and spaces (layouts, paddings, gaps, open applications, and the columns of the scroll layout) to a JSON file. +
     If an argument is not provided, saves to `~/.config/yabai-plus/layouts/session.json`. +
     If a relative name without slash is provided (e.g. `work`), saves to `~/.config/yabai-plus/layouts/<NAME>.json`.
 

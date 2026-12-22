@@ -23,13 +23,15 @@ Tags, releases and pull requests only when the user asks for them.
 
 ## State (2026-12-23)
 
-Done: cleanup, renaming, slides of `scroll` and `accordion`, space slide and fade, `window_animation_duration`, and windows
-that change their size in `scroll` and `accordion` (all animated in the Dock). `CHANGELOG.md`, Unreleased, has the details.
+Done: cleanup, renaming, slides of `scroll` and `accordion`, space slide and fade, `window_animation_duration`, windows
+that change their size in `scroll` and `accordion` (all animated in the Dock), remembered places of windows, and columns of
+`scroll` that are an accordion (`window --toggle column-accordion`). `CHANGELOG.md`, Unreleased, has the details.
 
 Known gaps:
 - Beside a second display, windows of `scroll` and `accordion` still change their size without the animation
   (`can_show_resizes` in `view_flush_linear`). Animations have not been tried on two displays.
-- Columns of several windows in `scroll` fall apart when the service restarts.
+- After a restart, windows of `scroll` go back to their places (`struct window_place`, `places.json`), but a zoom, a stack
+  within the row and the tree of `bsp` do not.
 - Windows of programs without a bundle are missed at times when they start (a race with their activation policy, also in the fork).
 - In the fork, a window that grows in `scroll` still jumps over others first. The fix needs the animator of yabai+.
 

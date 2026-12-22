@@ -145,7 +145,7 @@ ANGRY_TEST(restoresSessionStateFromFileHandlingMissingFile) {
 ANGRY_TEST(readsPlacesOfWindowsBackForTheSameWindowsOnly) {
     NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"yabai-plus_places_test.json"];
     struct application app = { .pid = getpid(), .name = "places_app" };
-    struct window saved = { .id = 8301, .application = &app, .column_width = 0.7f, .place = { 0x7E573101ULL, 2.5, 41, 300.0f } };
+    struct window saved = { .id = 8301, .application = &app, .place = { .sid = 0x7E573101ULL, .rank = 2.5, .column_id = 41, .column_height = 300.0f, .column_width = 0.7f, .is_accordion = true } };
 
     layout_store_read_places(path);
     window_manager_add_window(&g_window_manager, &saved);
@@ -169,6 +169,35 @@ ANGRY_TEST(readsPlacesOfWindowsBackForTheSameWindowsOnly) {
                      same.place.rank == 2.5,
                      same.place.column_id == 41,
                      same.place.column_height == 300.0f,
-                     same.column_width == 0.7f,
+                     same.place.column_width == 0.7f && same.place.is_accordion,
                      other.place.sid == 0);
+}
+
+ANGRY_TEST(matchesSessionEntriesWithTheWindowsThatFitBest) {
+    struct application app = { .pid = 4400, .name = "term" };
+    struct window windows[] = {
+        { .id = 1, .application = &app, .title = CFSTR("one") },
+        { .id = 2, .application = &app, .title = CFSTR("two") },
+        { .id = 3, .application = &app, .title = CFSTR("three") },
+        { .id = 4, .application = &app, .title = CFSTR("four") }
+    };
+    struct window *list[] = { &windows[0], &windows[1], &windows[2], &windows[3] };
+    uint64_t sids[] = { 20, 10, 10, 20 };
+    bool used[4] = {0};
+
+    struct session_entry entries[] = {
+        { .dict = @{ @"app": @"term", @"title": @"gone" }, .sid = 30 },
+        { .dict = @{ @"app": @"term", @"title": @"gone" }, .sid = 10 },
+        { .dict = @{ @"app": @"term", @"title": @"three" }, .sid = 20 },
+        { .dict = @{ @"app": @"term", @"id": @4, @"pid": @4400 }, .sid = 10 },
+        { .dict = @{ @"app": @"other", @"title": @"one" }, .sid = 10 }
+    };
+    layout_store_match_entries(entries, 5, list, sids, used, 4);
+
+    ANGRY_ASSERT_ALL("an entry must get the same window, one with its title, one on its space, or any, in that order",
+                     entries[3].window == &windows[3],
+                     entries[2].window == &windows[2],
+                     entries[1].window == &windows[1],
+                     entries[0].window == &windows[0],
+                     entries[4].window == NULL);
 }

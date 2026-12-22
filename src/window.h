@@ -97,7 +97,11 @@ struct window_place
     double rank;
     uint32_t column_id;
     float column_height;
+    float column_width;
+    float column_width_before_zoom;
+    bool is_zoom_peek;
     bool is_accordion;
+    bool is_expanded;
 };
 
 struct window

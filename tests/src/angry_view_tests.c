@@ -2008,9 +2008,17 @@ ANGRY_TEST(keepsAccordionColumnWhenWindowsAreAddedAgain)
     struct angry_row row;
     angry_folded_row_begin(&row, 8201);
     g_window_manager.focused_window_id = 8204;
+    row.windows[3].column_width = 0.7f;
+    window_node_update(row.view, row.view->root);
 
+    // NOTE: a stack in between, which all spaces can be for a moment at the start.
+    row.view->layout = VIEW_STACK;
+    view_clear(row.view);
+    angry_row_add(&row, "BAEDC");
+    row.view->layout = VIEW_SCROLL;
     view_clear(row.view);
     angry_row_add(&row, "CAEDB");
+    bool has_widths = row.windows[3].column_width == 0.7f && row.windows[4].column_width == 0.0f;
     struct window_node *node = view_find_window_node(row.view, 8200);
     bool is_accordion = window_node_column_is_accordion(node);
     bool is_expanded  = window_node_column_expanded(node) == view_find_window_node(row.view, 8201);
@@ -2022,5 +2030,5 @@ ANGRY_TEST(keepsAccordionColumnWhenWindowsAreAddedAgain)
     g_window_manager.scroll_column_width     = saved.scroll_column_width;
     g_window_manager.accordion_ribbon_width  = saved.accordion_ribbon_width;
 
-    ANGRY_ASSERT_ALL("an accordion column must come back as one, with the same window expanded", is_back, is_accordion, is_expanded);
+    ANGRY_ASSERT_ALL("an accordion column must come back as one, with the same window expanded", is_back, is_accordion, is_expanded, has_widths);
 }

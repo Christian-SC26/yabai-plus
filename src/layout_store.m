@@ -414,6 +414,60 @@ bool layout_store_restore(uint64_t sid, const char *name_or_path, char *out_path
     }
 }
 
+struct window_record
+{
+    uint32_t wid;
+    pid_t pid;
+    struct window_place place;
+};
+
+static float layout_store_float(NSDictionary *dict, NSString *key, float max_value)
+{
+    float value = [layout_store_number(dict[key]) floatValue];
+    return isfinite(value) && value > 0.0f ? min(value, max_value) : 0.0f;
+}
+
+static NSDictionary *layout_store_serialize_record(struct window_record *record)
+{
+    return @{
+        @"id":                       @(record->wid),
+        @"pid":                      @(record->pid),
+        @"space":                    @(record->place.sid),
+        @"rank":                     @(record->place.rank),
+        @"column":                   @(record->place.column_id),
+        @"column_height":            @(record->place.column_height),
+        @"column_width":             @(record->place.column_width),
+        @"column_width_before_zoom": @(record->place.column_width_before_zoom),
+        @"zoom_peek":                @(record->place.is_zoom_peek),
+        @"accordion":                @(record->place.is_accordion),
+        @"expanded":                 @(record->place.is_expanded)
+    };
+}
+
+static struct window_record layout_store_parse_record(NSDictionary *dict)
+{
+    struct window_record record = {
+        .wid                            = [layout_store_number(dict[@"id"]) intValue],
+        .pid                            = [layout_store_number(dict[@"pid"]) intValue],
+        .place.sid                      = [layout_store_number(dict[@"space"]) longLongValue],
+        .place.rank                     = [layout_store_number(dict[@"rank"]) doubleValue],
+        .place.column_id                = [layout_store_number(dict[@"column"]) intValue],
+        .place.column_height            = layout_store_float(dict, @"column_height", 100000.0f),
+        .place.column_width             = layout_store_float(dict, @"column_width", 1.0f),
+        .place.column_width_before_zoom = layout_store_float(dict, @"column_width_before_zoom", 1.0f),
+        .place.is_zoom_peek             = [layout_store_number(dict[@"zoom_peek"]) boolValue],
+        .place.is_accordion             = [layout_store_number(dict[@"accordion"]) boolValue],
+        .place.is_expanded              = [layout_store_number(dict[@"expanded"]) boolValue]
+    };
+    if (!isfinite(record.place.rank)) record.place.rank = 0;
+    return record;
+}
+
+static struct window_record layout_store_record(struct window *window)
+{
+    return (struct window_record) { window->id, window->application ? window->application->pid : 0, window->place };
+}
+
 static NSDictionary *layout_store_build_session_dict(void)
 {
     int display_count = 0;
@@ -456,7 +510,11 @@ static NSDictionary *layout_store_build_session_dict(void)
             for (int k = 0; k < w_count; ++k) {
                 struct window *w = window_manager_find_window(&g_window_manager, w_list[k]);
                 if (w && w->application && w->application->name) {
-                    NSMutableDictionary *w_dict = [NSMutableDictionary dictionary];
+                    struct window_record record = layout_store_record(w);
+                    bool has_place = view_remembers_window(view, w);
+                    NSMutableDictionary *w_dict = has_place ? [[layout_store_serialize_record(&record) mutableCopy] autorelease] : [NSMutableDictionary dictionary];
+                    [w_dict setObject:@(record.wid) forKey:@"id"];
+                    [w_dict setObject:@(record.pid) forKey:@"pid"];
                     [w_dict setObject:[NSString stringWithUTF8String:w->application->name] forKey:@"app"];
                     char *title = window_title_ts(w);
                     [w_dict setObject:(title ? [NSString stringWithUTF8String:title] : @"") forKey:@"title"];
@@ -546,6 +604,102 @@ static enum view_type layout_store_view_type(NSString *name)
     return VIEW_BSP;
 }
 
+//
+// NOTE: which window is meant by an entry of a session. The same window if it is still there, or else one of the application
+// with the same title, one that is on the space already, and finally any. An entry must not take a window that fits another
+// one better, so all entries are matched in one way before the next.
+//
+enum session_match
+{
+    SESSION_MATCH_WINDOW,
+    SESSION_MATCH_TITLE,
+    SESSION_MATCH_SPACE,
+    SESSION_MATCH_APP,
+    SESSION_MATCH_COUNT
+};
+
+#define SESSION_MAX_WINDOWS 512
+
+struct session_entry
+{
+    NSDictionary *dict;
+    uint64_t sid;
+    struct window *window;
+};
+
+static bool layout_store_entry_matches(struct session_entry *entry, struct window *window, uint64_t window_sid, enum session_match match)
+{
+    NSString *app = layout_store_string(entry->dict[@"app"]);
+    if (!app || !window->application || !window->application->name) return false;
+    if (![app isEqualToString:[NSString stringWithUTF8String:window->application->name]]) return false;
+
+    if (match == SESSION_MATCH_WINDOW) {
+        struct window_record record = layout_store_parse_record(entry->dict);
+        return record.wid == window->id && record.pid == window->application->pid;
+    }
+
+    if (match == SESSION_MATCH_TITLE) {
+        NSString *title = layout_store_string(entry->dict[@"title"]);
+        char *window_title = window_title_ts(window);
+        return [title length] && window_title && [title isEqualToString:[NSString stringWithUTF8String:window_title]];
+    }
+
+    return match == SESSION_MATCH_APP || window_sid == entry->sid;
+}
+
+static void layout_store_match_entries(struct session_entry *entry_list, int entry_count, struct window **window_list, uint64_t *window_sid, bool *is_used, int window_count)
+{
+    for (enum session_match match = 0; match < SESSION_MATCH_COUNT; ++match) {
+        for (int i = 0; i < entry_count; ++i) {
+            for (int j = 0; j < window_count && !entry_list[i].window; ++j) {
+                if (is_used[j] || !layout_store_entry_matches(&entry_list[i], window_list[j], window_sid[j], match)) continue;
+                entry_list[i].window = window_list[j];
+                is_used[j] = true;
+            }
+        }
+    }
+}
+
+static int layout_store_collect_entries(NSArray *spaces, struct session_entry *entry_list, int max_count)
+{
+    int count = 0;
+    for (NSDictionary *space in spaces) {
+        if (![space isKindOfClass:[NSDictionary class]]) continue;
+
+        int mci = [layout_store_number(space[@"index"]) intValue];
+        uint64_t sid = mci > 0 ? space_manager_mission_control_space(mci) : 0;
+        if (!sid) continue;
+
+        NSMutableArray *windows = [NSMutableArray array];
+        if ([space[@"windows"] isKindOfClass:[NSArray class]]) {
+            [windows addObjectsFromArray:space[@"windows"]];
+        } else if ([space[@"tree"] isKindOfClass:[NSDictionary class]]) {
+            NSMutableArray *apps = [NSMutableArray array];
+            layout_store_collect_tree_apps(space[@"tree"], apps);
+            for (NSString *app in apps) [windows addObject:@{ @"app": app }];
+        }
+
+        for (NSDictionary *window in windows) {
+            if ([window isKindOfClass:[NSDictionary class]] && count < max_count) entry_list[count++] = (struct session_entry) { .dict = window, .sid = sid };
+        }
+    }
+
+    return count;
+}
+
+// NOTE: the columns of a session get ids that no other column has.
+static void layout_store_apply_entry(struct session_entry *entry, uint32_t column_id_base)
+{
+    struct window_place place = layout_store_parse_record(entry->dict).place;
+    entry->window->place = (struct window_place) {0};
+    if (!entry->dict[@"rank"]) return;
+
+    place.sid = entry->sid;
+    if (place.column_id) place.column_id += column_id_base;
+    view_scroll_reserve_column_id(place.column_id);
+    entry->window->place = place;
+}
+
 bool layout_store_restore_session(const char *name_or_path, char *out_path, size_t out_path_size, char *err_msg, size_t err_size)
 {
     @autoreleasepool {
@@ -571,23 +725,23 @@ bool layout_store_restore_session(const char *name_or_path, char *out_path, size
 
         int display_count = 0;
         uint32_t *display_list = display_manager_active_display_list(&display_count);
-        struct window *all_windows[512];
-        uint64_t window_current_sid[512];
-        bool window_used[512] = {false};
+        struct window *all_windows[SESSION_MAX_WINDOWS];
+        uint64_t window_current_sid[SESSION_MAX_WINDOWS];
+        bool window_used[SESSION_MAX_WINDOWS] = {false};
         int all_count = 0;
 
-        for (int i = 0; i < display_count && all_count < 512; ++i) {
+        for (int i = 0; i < display_count && all_count < SESSION_MAX_WINDOWS; ++i) {
             int space_count = 0;
             uint64_t *space_list = display_space_list(display_list[i], &space_count);
             if (!space_list) continue;
 
-            for (int j = 0; j < space_count && all_count < 512; ++j) {
+            for (int j = 0; j < space_count && all_count < SESSION_MAX_WINDOWS; ++j) {
                 uint64_t sid = space_list[j];
                 if (!space_is_user(sid)) continue;
 
                 int w_count = 0;
                 uint32_t *w_list = space_window_list(sid, &w_count, false);
-                for (int k = 0; k < w_count && all_count < 512; ++k) {
+                for (int k = 0; k < w_count && all_count < SESSION_MAX_WINDOWS; ++k) {
                     struct window *w = window_manager_find_window(&g_window_manager, w_list[k]);
                     if (w && window_manager_is_window_eligible(w) && !window_check_flag(w, WINDOW_FLOAT)) {
                         all_windows[all_count] = w;
@@ -597,6 +751,11 @@ bool layout_store_restore_session(const char *name_or_path, char *out_path, size
                 }
             }
         }
+
+        struct session_entry entry_list[SESSION_MAX_WINDOWS];
+        uint32_t column_id_base = g_last_column_id;
+        int entry_count = layout_store_collect_entries(spaces_arr, entry_list, SESSION_MAX_WINDOWS);
+        layout_store_match_entries(entry_list, entry_count, all_windows, window_current_sid, window_used, all_count);
 
         for (NSDictionary *s_dict in spaces_arr) {
             if (![s_dict isKindOfClass:[NSDictionary class]]) continue;
@@ -614,32 +773,16 @@ bool layout_store_restore_session(const char *name_or_path, char *out_path, size
             bool space_used[256] = {false};
             int space_win_count = 0;
 
-            NSMutableArray *expected_apps = [NSMutableArray array];
-            if (s_dict[@"windows"] && [s_dict[@"windows"] isKindOfClass:[NSArray class]]) {
-                for (NSDictionary *w_dict in s_dict[@"windows"]) {
-                    if (![w_dict isKindOfClass:[NSDictionary class]]) continue;
-                    NSString *app = layout_store_string(w_dict[@"app"]);
-                    if (app) [expected_apps addObject:app];
-                }
-            } else if (s_dict[@"tree"] && [s_dict[@"tree"] isKindOfClass:[NSDictionary class]]) {
-                layout_store_collect_tree_apps(s_dict[@"tree"], expected_apps);
-            }
-
-            for (NSString *exp_app in expected_apps) {
-                for (int m = 0; m < all_count && space_win_count < 256; ++m) {
-                    if (!window_used[m] && all_windows[m]->application && all_windows[m]->application->name) {
-                        if ([exp_app isEqualToString:[NSString stringWithUTF8String:all_windows[m]->application->name]]) {
-                            window_used[m] = true;
-                            space_windows[space_win_count++] = all_windows[m];
-                            break;
-                        }
-                    }
-                }
+            for (int m = 0; m < entry_count && space_win_count < 256; ++m) {
+                if (!entry_list[m].window || entry_list[m].sid != sid) continue;
+                layout_store_apply_entry(&entry_list[m], column_id_base);
+                space_windows[space_win_count++] = entry_list[m].window;
             }
 
             for (int m = 0; m < all_count && space_win_count < 256; ++m) {
                 if (!window_used[m] && window_current_sid[m] == sid) {
                     window_used[m] = true;
+                    all_windows[m]->place = (struct window_place) {0};
                     space_windows[space_win_count++] = all_windows[m];
                 }
             }
@@ -734,17 +877,6 @@ bool layout_store_restore_session(const char *name_or_path, char *out_path, size
     }
 }
 
-struct window_record
-{
-    uint32_t wid;
-    pid_t pid;
-    struct window_place place;
-    float column_width;
-    float column_width_before_zoom;
-    bool is_zoom_peek;
-    bool is_expanded;
-};
-
 // NOTE: windows from the file that were not found yet. An application can be slow to tell about its windows.
 static struct window_record *g_window_records;
 static NSData *g_saved_places;
@@ -765,61 +897,6 @@ static pid_t layout_store_window_pid(uint32_t wid)
     pid_t pid = 0;
     if (SLSGetWindowOwner(g_connection, wid, &connection) == kCGErrorSuccess && connection) SLSConnectionGetPID(connection, &pid);
     return pid;
-}
-
-static float layout_store_float(NSDictionary *dict, NSString *key, float max_value)
-{
-    float value = [layout_store_number(dict[key]) floatValue];
-    return isfinite(value) && value > 0.0f ? min(value, max_value) : 0.0f;
-}
-
-static NSDictionary *layout_store_serialize_record(struct window_record *record)
-{
-    return @{
-        @"id":                       @(record->wid),
-        @"pid":                      @(record->pid),
-        @"space":                    @(record->place.sid),
-        @"rank":                     @(record->place.rank),
-        @"column":                   @(record->place.column_id),
-        @"column_height":            @(record->place.column_height),
-        @"column_width":             @(record->column_width),
-        @"column_width_before_zoom": @(record->column_width_before_zoom),
-        @"zoom_peek":                @(record->is_zoom_peek),
-        @"accordion":                @(record->place.is_accordion),
-        @"expanded":                 @(record->is_expanded)
-    };
-}
-
-static struct window_record layout_store_parse_record(NSDictionary *dict)
-{
-    struct window_record record = {
-        .wid                      = [layout_store_number(dict[@"id"]) intValue],
-        .pid                      = [layout_store_number(dict[@"pid"]) intValue],
-        .place.sid                = [layout_store_number(dict[@"space"]) longLongValue],
-        .place.rank               = [layout_store_number(dict[@"rank"]) doubleValue],
-        .place.column_id          = [layout_store_number(dict[@"column"]) intValue],
-        .place.column_height      = layout_store_float(dict, @"column_height", 100000.0f),
-        .column_width             = layout_store_float(dict, @"column_width", 1.0f),
-        .column_width_before_zoom = layout_store_float(dict, @"column_width_before_zoom", 1.0f),
-        .is_zoom_peek             = [layout_store_number(dict[@"zoom_peek"]) boolValue],
-        .place.is_accordion       = [layout_store_number(dict[@"accordion"]) boolValue],
-        .is_expanded              = [layout_store_number(dict[@"expanded"]) boolValue]
-    };
-    if (!isfinite(record.place.rank)) record.place.rank = 0;
-    return record;
-}
-
-static struct window_record layout_store_record_from_window(struct window *window)
-{
-    return (struct window_record) {
-        .wid                      = window->id,
-        .pid                      = window->application ? window->application->pid : 0,
-        .place                    = window->place,
-        .column_width             = window->column_width,
-        .column_width_before_zoom = window->column_width_before_zoom,
-        .is_zoom_peek             = window->is_zoom_peek,
-        .is_expanded              = window->is_column_expanded
-    };
 }
 
 static void layout_store_read_places(NSString *path)
@@ -864,13 +941,7 @@ void layout_store_apply_place(struct window *window)
         if (record.wid != window->id) continue;
 
         buf_del(g_window_records, i);
-        if (record.pid != window->application->pid) return;
-
-        window->place                    = record.place;
-        window->column_width             = record.column_width;
-        window->column_width_before_zoom = record.column_width_before_zoom;
-        window->is_zoom_peek             = record.is_zoom_peek;
-        window->is_column_expanded       = record.is_expanded;
+        if (record.pid == window->application->pid) window->place = record.place;
         return;
     }
 }
@@ -896,7 +967,7 @@ void layout_store_save_places(void)
         NSMutableArray *windows = [NSMutableArray array];
         table_for (struct window *window, g_window_manager.window, {
             if (window->place.sid) {
-                struct window_record record = layout_store_record_from_window(window);
+                struct window_record record = layout_store_record(window);
                 [windows addObject:layout_store_serialize_record(&record)];
             }
         })
