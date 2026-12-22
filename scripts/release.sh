@@ -13,7 +13,7 @@ make install
 echo "==> 2. Signing with Developer ID Application and Hardened Runtime..."
 make sign
 
-VERSION=$(./bin/yabai --version)
+VERSION=$(./bin/yabai-plus --version)
 echo "==> Version: $VERSION"
 
 echo "==> 3. Creating release archive (make archive)..."

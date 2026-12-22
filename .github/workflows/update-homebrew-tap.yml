@@ -29,10 +29,10 @@ jobs:
         id: sha
         run: |
           TAG="${{ steps.vars.outputs.tag }}"
-          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/yabai-${TAG}.tar.gz"
+          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/yabai-plus-${TAG}.tar.gz"
           echo "Downloading from: ${URL}"
-          curl -f -sL "${URL}" -o yabai.tar.gz
-          SHA256=$(sha256sum yabai.tar.gz | awk '{print $1}')
+          curl -f -sL "${URL}" -o yabai-plus.tar.gz
+          SHA256=$(sha256sum yabai-plus.tar.gz | awk '{print $1}')
           if [ -z "$SHA256" ] || [ "${#SHA256}" -ne 64 ]; then
             echo "Error: Failed to compute valid SHA-256 for release archive"
             exit 1
@@ -47,15 +47,15 @@ jobs:
           ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           path: homebrew-formulae
 
-      - name: Update Formula/yabai.rb and push
+      - name: Update Formula/yabai-plus.rb and push
         run: |
           cd homebrew-formulae
           TAG="${{ steps.vars.outputs.tag }}"
           SHA256="${{ steps.sha.outputs.sha256 }}"
-          FORMULA="Formula/yabai.rb"
+          FORMULA="Formula/yabai-plus.rb"
 
           echo "Updating ${FORMULA}..."
-          sed -i -E "s|url \"https://github.com/[^/]+/yabai/releases/download/[^/]+/yabai-.*\.tar\.gz\"|url \"https://github.com/${{ github.repository }}/releases/download/${TAG}/yabai-${TAG}.tar.gz\"|" "${FORMULA}"
+          sed -i -E "s|url \"https://github.com/[^/]+/yabai-plus/releases/download/[^/]+/yabai-plus-.*\.tar\.gz\"|url \"https://github.com/${{ github.repository }}/releases/download/${TAG}/yabai-plus-${TAG}.tar.gz\"|" "${FORMULA}"
           sed -i -E "0,/^  sha256 \"[a-f0-9]{64}\"/s|^  sha256 \"[a-f0-9]{64}\"|  sha256 \"${SHA256}\"|" "${FORMULA}"
 
           git config user.name "github-actions[bot]"
@@ -65,7 +65,7 @@ jobs:
           if git diff --staged --quiet; then
             echo "Formula is already up-to-date with tag ${TAG} and hash ${SHA256}."
           else
-            git commit -m "chore: bump yabai formula to ${TAG}"
+            git commit -m "chore: bump yabai-plus formula to ${TAG}"
             git push origin master
             echo "Successfully pushed updated formula for ${TAG}!"
           fi

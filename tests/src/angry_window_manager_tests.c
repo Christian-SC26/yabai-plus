@@ -1656,8 +1656,8 @@ ANGRY_TEST(sendsToggleForWindowToLoadedRealFullscreenApp)
     char *error = rfs_toggle_window(&win);
     ANGRY_ASSERT_ALL("expected the app to be enabled and asked to toggle that window",
                      error == NULL,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4410", "enable"),
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4410", "toggle 94010"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4410", "enable"),
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4410", "toggle 94010"));
 }
 
 ANGRY_TEST(sendsUnsignedToggleForLoadedRealFullscreenApp)
@@ -1667,7 +1667,7 @@ ANGRY_TEST(sendsUnsignedToggleForLoadedRealFullscreenApp)
     char *error = rfs_toggle_window(&win);
     ANGRY_ASSERT_ALL("expected the app to receive the full unsigned window id",
                      error == NULL,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4414", "toggle 3000000000"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4414", "toggle 3000000000"));
 }
 
 ANGRY_TEST(refusesRealFullscreenForAppTurnedOffByRule)
@@ -1702,9 +1702,9 @@ ANGRY_TEST(configuresAppAndSendsPendingToggleOnceLoaded)
     window_manager_remove_application(&g_window_manager, app.pid);
     ANGRY_ASSERT_ALL("expected the app to be enabled, get its options (hover menu bar, default dock), and the waiting toggle",
                      app.rfs_state == RFS_STATE_LOADED,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4413", "enable"),
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4413", "configure 1 0 0"),
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4413", "toggle 94013"),
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4413", "enable"),
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4413", "configure 1 0 0"),
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4413", "toggle 94013"),
                      app.rfs_pending_wid == 0);
 }
 
@@ -1769,7 +1769,7 @@ ANGRY_TEST(promotesFailedRealFullscreenLoadWhenPayloadAnswers)
     window_manager_remove_application(&g_window_manager, app.pid);
     ANGRY_ASSERT_ALL("expected a late hello to recover the app without a stale toggle",
                      app.rfs_state == RFS_STATE_LOADED,
-                     !angry_rfs_posted("com.asmvik.yabai.rfs.4418", "toggle 94018"),
+                     !angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4418", "toggle 94018"),
                      app.rfs_pending_wid == 0);
 }
 
@@ -1781,7 +1781,7 @@ ANGRY_TEST(acceptsManualRealFullscreenLoadWhenPayloadAnswers)
     window_manager_remove_application(&g_window_manager, app.pid);
     ANGRY_ASSERT_ALL("expected a manually loaded payload to configure the app",
                      app.rfs_state == RFS_STATE_LOADED,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4435", "configure 0 0 0"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4435", "configure 0 0 0"));
 }
 
 ANGRY_TEST(clearsPendingRealFullscreenToggleWhenWindowIsDestroyed)
@@ -1801,7 +1801,7 @@ ANGRY_TEST(disablesLoadedRealFullscreenWhenRuleTurnsOff)
     ANGRY_ASSERT_ALL("expected a loaded app to be disabled and its waiting toggle cleared",
                      app.rfs_state == RFS_STATE_LOADED,
                      app.rfs_pending_wid == 0,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4419", "disable"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4419", "disable"));
 }
 
 ANGRY_TEST(enablesLoadedRealFullscreenWhenRuleTurnsOn)
@@ -1812,7 +1812,7 @@ ANGRY_TEST(enablesLoadedRealFullscreenWhenRuleTurnsOn)
     rfs_apply_rule_effects(&app, &effects);
     ANGRY_ASSERT_ALL("expected a loaded app to be enabled again",
                      app.rfs_state == RFS_STATE_LOADED,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4420", "enable"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4420", "enable"));
 }
 
 ANGRY_TEST(disablesRealFullscreenWhenPayloadAnswersAfterRuleTurnsOff)
@@ -1828,8 +1828,8 @@ ANGRY_TEST(disablesRealFullscreenWhenPayloadAnswersAfterRuleTurnsOff)
     ANGRY_ASSERT_ALL("expected a late hello to disable the app and drop the waiting toggle",
                      app.rfs_state == RFS_STATE_LOADED,
                      app.rfs_pending_wid == 0,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4421", "disable"),
-                     !angry_rfs_posted("com.asmvik.yabai.rfs.4421", "toggle 94021"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4421", "disable"),
+                     !angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4421", "toggle 94021"));
 }
 
 ANGRY_TEST(disablesRealFullscreenWhenRuleTurnsOffWithoutLoadedState)
@@ -1842,7 +1842,7 @@ ANGRY_TEST(disablesRealFullscreenWhenRuleTurnsOffWithoutLoadedState)
     ANGRY_ASSERT_ALL("expected a rule turned off after a restart to disable the payload and clear pending state",
                      app.rfs_state == RFS_STATE_NONE,
                      app.rfs_pending_wid == 0,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4423", "disable"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4423", "disable"));
 }
 
 ANGRY_TEST(configuresManuallyLoadedAppWhenRuleOptionsChange)
@@ -1853,8 +1853,8 @@ ANGRY_TEST(configuresManuallyLoadedAppWhenRuleOptionsChange)
     rfs_apply_rule_effects(&app, &effects);
     ANGRY_ASSERT_ALL("expected an app without a real-fullscreen rule to get the changed options",
                      app.rfs_rule == 0,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4424", "configure 1 0 0"),
-                     !angry_rfs_posted("com.asmvik.yabai.rfs.4424", "enable"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4424", "configure 1 0 0"),
+                     !angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4424", "enable"));
 }
 
 ANGRY_TEST(clearsRealFullscreenRuleWhenOffRuleIsRemoved)
@@ -1867,8 +1867,8 @@ ANGRY_TEST(clearsRealFullscreenRuleWhenOffRuleIsRemoved)
     ANGRY_ASSERT_ALL("expected removing the off rule to unblock the app after restart and re-enable the payload",
                      app.rfs_rule == RULE_PROP_UD,
                      app.rfs_pending_wid == 0,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4437", "enable"),
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4437", "configure 0 0 0"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4437", "enable"),
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4437", "configure 0 0 0"));
 }
 
 ANGRY_TEST(keepsLibraryValidatedAppsFromRealFullscreen)
@@ -1931,7 +1931,7 @@ ANGRY_TEST(suspendsRealFullscreenWhenAnotherAppTakesFocus)
     window_manager_remove_window(&g_window_manager, other_win.id);
     ANGRY_ASSERT_ALL("expected another app's window to suspend the real fullscreen window",
                      rfs_win.rfs_suspended,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4425", "toggle 94025"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4425", "toggle 94025"));
 }
 
 ANGRY_TEST(resetsAboveRealFullscreenWindowWhenFullscreenEnds)
@@ -1983,7 +1983,7 @@ ANGRY_TEST(doesNotSuspendRealFullscreenForChildWindow)
     window_manager_remove_window(&g_window_manager, child.id);
     ANGRY_ASSERT_ALL("expected a child window to leave real fullscreen alone",
                      !rfs_win.rfs_suspended,
-                     !angry_rfs_posted("com.asmvik.yabai.rfs.4431", "toggle 94036"));
+                     !angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4431", "toggle 94036"));
 }
 
 ANGRY_TEST(clearsSuspendedRealFullscreenWhenToggledByHand)
@@ -1994,7 +1994,7 @@ ANGRY_TEST(clearsSuspendedRealFullscreenWhenToggledByHand)
     ANGRY_ASSERT_ALL("expected a manual toggle to clear the suspended state",
                      error == NULL,
                      !win.rfs_suspended,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4433", "toggle 94038"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4433", "toggle 94038"));
 }
 
 ANGRY_TEST(reentersRealFullscreenWhenSuspendedWindowIsFocused)
@@ -2004,7 +2004,7 @@ ANGRY_TEST(reentersRealFullscreenWhenSuspendedWindowIsFocused)
     rfs_did_focus_window(&win);
     ANGRY_ASSERT_ALL("expected the suspended window to re-enter real fullscreen",
                      !win.rfs_suspended,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4434", "toggle 94039"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4434", "toggle 94039"));
 }
 
 ANGRY_TEST(suspendsEveryRealFullscreenWindowOnTheFocusedSpace)
@@ -2045,8 +2045,8 @@ ANGRY_TEST(sendsTitlebarRuleToMatchedWindowOnly)
     ANGRY_ASSERT_ALL("expected the titlebar rule to reach the window it matched and no other",
                      matched.rfs_titlebar == RULE_PROP_OFF,
                      other.rfs_titlebar == RULE_PROP_UD,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4422", "configure-window 94022 1"),
-                     !angry_rfs_posted("com.asmvik.yabai.rfs.4422", "configure-window 94023 1"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4422", "configure-window 94022 1"),
+                     !angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4422", "configure-window 94023 1"));
 }
 
 ANGRY_TEST(keepsMenubarAndDockAppWideForTitlebarRule)
@@ -2060,8 +2060,8 @@ ANGRY_TEST(keepsMenubarAndDockAppWideForTitlebarRule)
     ANGRY_ASSERT_ALL("expected menu bar and Dock on the app and titlebar on the window",
                      app.rfs_options.menubar == RFS_BAR_HOVER,
                      app.rfs_options.dock == RFS_BAR_SHOW,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4423", "configure 1 2 0"),
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4423", "configure-window 94024 1"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4423", "configure 1 2 0"),
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4423", "configure-window 94024 1"));
 }
 
 ANGRY_TEST(sendsWindowTitlebarOverrideWhenPayloadLoads)
@@ -2080,9 +2080,9 @@ ANGRY_TEST(sendsWindowTitlebarOverrideWhenPayloadLoads)
     window_manager_remove_application(&g_window_manager, app.pid);
 
     ANGRY_ASSERT_ALL("expected the app default, the window override, and a clean default for the other window",
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4424", "configure 0 0 0"),
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4424", "configure-window 94025 1"),
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4424", "configure-window 94035 default"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4424", "configure 0 0 0"),
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4424", "configure-window 94025 1"),
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4424", "configure-window 94035 default"));
 }
 
 ANGRY_TEST(fallsBackToDefaultWhenTitlebarRuleClears)
@@ -2094,7 +2094,7 @@ ANGRY_TEST(fallsBackToDefaultWhenTitlebarRuleClears)
 
     ANGRY_ASSERT_ALL("expected a cleared window override to be sent the app default titlebar",
                      win.rfs_titlebar == RULE_PROP_UD,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4425", "configure-window 94026 default"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4425", "configure-window 94026 default"));
 }
 
 ANGRY_TEST(keepsOneShotTitlebarWhenUnrelatedRuleIsRemoved)
@@ -2110,7 +2110,7 @@ ANGRY_TEST(keepsOneShotTitlebarWhenUnrelatedRuleIsRemoved)
     ANGRY_ASSERT_ALL("expected a one-shot titlebar override to survive an unrelated rule removal",
                      win.rfs_titlebar == RULE_PROP_OFF,
                      win.rfs_titlebar_oneshot,
-                     !angry_rfs_posted("com.asmvik.yabai.rfs.4428", "configure-window 94028 default"));
+                     !angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4428", "configure-window 94028 default"));
 
     struct rule rule = { .effects = { .rfs_titlebar = RULE_PROP_ON } };
     rule_add(&rule);
@@ -2122,7 +2122,7 @@ ANGRY_TEST(keepsOneShotTitlebarWhenUnrelatedRuleIsRemoved)
     ANGRY_ASSERT_ALL("expected a matching rule to replace the one-shot titlebar override",
                      win.rfs_titlebar == RULE_PROP_ON,
                      !win.rfs_titlebar_oneshot,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4428", "configure-window 94028 0"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4428", "configure-window 94028 0"));
 }
 
 ANGRY_TEST(clearsWindowTitlebarWhenNoRuleMatches)
@@ -2135,7 +2135,7 @@ ANGRY_TEST(clearsWindowTitlebarWhenNoRuleMatches)
 
     ANGRY_ASSERT_ALL("expected a titlebar rule that no longer matches to be cleared",
                      win.rfs_titlebar == RULE_PROP_UD,
-                     angry_rfs_posted("com.asmvik.yabai.rfs.4427", "configure-window 94027 default"));
+                     angry_rfs_posted("com.christian-sc26.yabai-plus.rfs.4427", "configure-window 94027 default"));
 }
 
 ANGRY_TEST(parsesRealFullscreenNewWindowConfig)

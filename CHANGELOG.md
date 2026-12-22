@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- **Names**: the command is `yabai-plus`, the config is `~/.config/yabai-plus/yabairc`, the service is `com.christian-sc26.yabai-plus` and the scripting addition is `yabai-plus.osax`. Sockets, logs and layouts follow, so yabai+ no longer touches anything of an installed yabai. `~/.yabairc` is not read any more
+
 ### Removed
 - **Support for macOS 11 to 26 and for Intel Macs**: yabai+ needs macOS 27 on Apple Silicon. The version of the scripting addition changes to 3.0.0
 

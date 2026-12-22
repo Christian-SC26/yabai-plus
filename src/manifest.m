@@ -40,6 +40,7 @@
 #include <libproc.h>
 #include <dlfcn.h>
 
+#include "names.h"
 #include "misc/extern.h"
 #include "misc/macros.h"
 #include "misc/memory_pool.h"

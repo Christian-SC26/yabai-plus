@@ -156,8 +156,8 @@ sem_t *sem_open(const char *name, int oflag, ...)
 {
     char isolated_name[256];
     const char *target_name = name;
-    if (name && strstr(name, "yabai_event_loop_semaphore")) {
-        snprintf(isolated_name, sizeof(isolated_name), "yabai_test_sem_%d", getpid());
+    if (name && strstr(name, YABAI_NAME "_event_loop")) {
+        snprintf(isolated_name, sizeof(isolated_name), "yabai-plus_test_sem_%d", getpid());
         target_name = isolated_name;
     }
     typedef sem_t *(*real_sem_open_fn)(const char *, int, ...);
@@ -177,8 +177,8 @@ int sem_unlink(const char *name)
 {
     char isolated_name[256];
     const char *target_name = name;
-    if (name && strstr(name, "yabai_event_loop_semaphore")) {
-        snprintf(isolated_name, sizeof(isolated_name), "yabai_test_sem_%d", getpid());
+    if (name && strstr(name, YABAI_NAME "_event_loop")) {
+        snprintf(isolated_name, sizeof(isolated_name), "yabai-plus_test_sem_%d", getpid());
         target_name = isolated_name;
     }
     typedef int (*real_sem_unlink_fn)(const char *);
@@ -768,7 +768,7 @@ static pid_t angry_fork(void)
     return fork();
 }
 
-#define TESTS_SA_SOCKET_FILE "/tmp/yabai-tests-no-sa.socket"
+#define TESTS_SA_SOCKET_FILE "/tmp/yabai-plus-tests-no-sa.socket"
 
 static void tests_isolate_scripting_addition(void)
 {
@@ -882,7 +882,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(returnsNullWhenSearchingForNonexistentSymbol)                   \
     ANGRY_ENTRY(returnsNullWhenSearchingInNonexistentLibrary)                   \
     ANGRY_ENTRY(populatesCurrentUserLaunchdPlistPath)                           \
-    ANGRY_ENTRY(populatesLegacyCurrentUserLaunchdPlistPath)                     \
     ANGRY_ENTRY(executesSimpleBinaryViaSafeExecReturningZero)                   \
     ANGRY_ENTRY(initializesNotificationCenterDelegateAndIcon)                   \
     ANGRY_ENTRY(computesEaseInSineBoundaryValues)                               \
@@ -940,7 +939,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(checksAllApplicationsTrustWithoutPromptOnMouseTap)          \
     ANGRY_ENTRY(ensuresDirectoryPathExistsBeforeWriting)                        \
     ANGRY_ENTRY(installsServiceInternalToFile)                                  \
-    ANGRY_ENTRY(removesLegacyServicePlist)                                      \
     ANGRY_ENTRY(installsLaunchdServiceToMockHomeDirectory)                      \
     ANGRY_ENTRY(uninstallsLaunchdServiceFromMockHomeDirectory)                    \
     ANGRY_ENTRY(startsLaunchdServiceInMockEnvironment)                          \
@@ -1684,8 +1682,8 @@ static void tests_init_process(void)
     space_manager_begin(&g_space_manager);
     memory_pool_init(&g_signal_storage, KILOBYTES(256));
     memory_pool_init(&g_event_loop.pool, KILOBYTES(512));
-    g_event_loop.semaphore = sem_open("yabai_event_loop_test_sem", O_CREAT, 0600, 0);
-    sem_unlink("yabai_event_loop_test_sem");
+    g_event_loop.semaphore = sem_open("yabai-plus_loop_test_sem", O_CREAT, 0600, 0);
+    sem_unlink("yabai-plus_loop_test_sem");
     g_event_loop.head = memory_pool_push(&g_event_loop.pool, sizeof(struct event));
     g_event_loop.head->next = NULL;
     g_event_loop.tail = g_event_loop.head;

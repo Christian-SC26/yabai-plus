@@ -138,7 +138,7 @@ static int rfs_check_one(FILE *out, FILE *err, const char *target, bool amfi_byp
     if (rfs_parse_pid(target, &pid)) {
         matched_app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
         if (!matched_app) {
-            fprintf(err, "yabai: no running app with pid %d\n", pid);
+            fprintf(err, "yabai-plus: no running app with pid %d\n", pid);
             return 1;
         }
         url = matched_app.bundleURL;
@@ -147,7 +147,7 @@ static int rfs_check_one(FILE *out, FILE *err, const char *target, bool amfi_byp
         if ([raw containsString:@"/"] || [raw hasSuffix:@".app"]) {
             NSString *expanded = [raw stringByExpandingTildeInPath];
             if (![[NSFileManager defaultManager] fileExistsAtPath:expanded]) {
-                fprintf(err, "yabai: app not found at '%s'\n", target);
+                fprintf(err, "yabai-plus: app not found at '%s'\n", target);
                 return 1;
             }
             url = [NSURL fileURLWithPath:expanded];
@@ -173,7 +173,7 @@ static int rfs_check_one(FILE *out, FILE *err, const char *target, bool amfi_byp
             }
             url = matched_app ? matched_app.bundleURL : rfs_find_bundle_by_name(raw);
             if (!matched_app && !url) {
-                fprintf(err, "yabai: could not find app '%s'\n", target);
+                fprintf(err, "yabai-plus: could not find app '%s'\n", target);
                 return 1;
             }
         }
@@ -358,7 +358,7 @@ static void *rfs_load_worker(void *context)
     struct rfs_load_attempt *attempt = context;
 
     char cmd[128];
-    snprintf(cmd, sizeof(cmd), "sudo -n yabai --load-rfs %d >/dev/null 2>&1; echo $?", attempt->pid);
+    snprintf(cmd, sizeof(cmd), "sudo -n yabai-plus --load-rfs %d >/dev/null 2>&1; echo $?", attempt->pid);
 
     char status[16] = {0};
     FILE *handle = popen(cmd, "r");

@@ -16,6 +16,9 @@ static const char *dock_spaces_pattern = "?8 ?? ?? ?? 08 ?? ?? 91 00 01 40 F9 E2
 static const uint64_t fix_animation_start = 0x160000;
 static const char *fix_animation_pattern = "00 10 6A 1E A8 ?? ?? D1 ?? 01 ?? F8";
 
+// NOTE: the same place after it was patched, by us or by the scripting addition of yabai in the same Dock.
+static const char *fix_animation_done_pattern = "00 E4 00 2F A8 ?? ?? D1 ?? 01 ?? F8";
+
 // NOTE: the first instruction is pacibsp or pacibsppc depending on the arm64e slice.
 static const uint64_t add_space_start = 0x160000;
 static const char *add_space_pattern = "?? ?? ?? ?? E1 03 1E AA ?? ?? ?? 97 FE 03 01 AA ?? ?? ?? A9 FD 43 01 91 F3 03 14 AA F5 03 00 AA 96 8E 43 F8";

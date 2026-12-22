@@ -8,10 +8,12 @@
 #include <stdio.h>
 #include <unistd.h>
 
+#include "../names.h"
+
 #include <ptrauth.h>
 kern_return_t (*_thread_convert_thread_state)(thread_act_t thread, int direction, thread_state_flavor_t flavor, thread_state_t in_state, mach_msg_type_number_t in_stateCnt, thread_state_t out_state, mach_msg_type_number_t *out_stateCnt);
 
-static char *payload_path = "/Library/ScriptingAdditions/yabai.osax/Contents/Resources/payload.bundle/Contents/MacOS/payload";
+static char *payload_path = YABAI_OSAX_PATH "/Contents/Resources/payload.bundle/Contents/MacOS/payload";
 
 //
 // :Attribution
@@ -92,7 +94,7 @@ static pid_t get_dock_pid(void)
 #define CPU_SUBTYPE_ARM64E_X1 ((cpu_subtype_t) 12)
 #endif
 
-#define LOADER_RESPAWN_ENV "YABAI_LOADER_RESPAWNED"
+#define LOADER_RESPAWN_ENV "YABAI_PLUS_LOADER_RESPAWNED"
 
 extern const struct mach_header_64 _mh_execute_header;
 extern char **environ;

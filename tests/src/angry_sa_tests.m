@@ -27,7 +27,7 @@ ANGRY_TEST(failsToCreateOsaxDirectoryWithoutRootPrivileges)
 
 ANGRY_TEST(writesAndRemovesTemporaryOsaxFile)
 {
-    char tmp_file[] = "/tmp/yabai_sa_write_test.tmp";
+    char tmp_file[] = "/tmp/yabai-plus_sa_write_test.tmp";
     bool written = scripting_addition_write_file("payload", 7, tmp_file, "w");
     unlink(tmp_file);
     ANGRY_ASSERT(written, "expected writing temporary test file to succeed");
@@ -37,7 +37,7 @@ ANGRY_TEST(preparesOsaxBinariesPermissionsAndSignatures)
 {
     scripting_addition_set_path();
     scripting_addition_prepare_binaries();
-    ANGRY_ASSERT(strstr(g_mock_system_log, "chmod +x /Library/ScriptingAdditions/yabai.osax/Contents/MacOS/loader\n") != NULL,
+    ANGRY_ASSERT(strstr(g_mock_system_log, "chmod +x /Library/ScriptingAdditions/yabai-plus.osax/Contents/MacOS/loader\n") != NULL,
                  "expected the loader binary to be made executable");
 }
 
@@ -131,7 +131,7 @@ ANGRY_TEST(attemptsMachLoaderPayloadInjection)
 
 ANGRY_TEST(uninstallsScriptingAdditionWithPermissionChecks)
 {
-    snprintf(osax_base_dir, sizeof(osax_base_dir), "%s", "/tmp/yabai_test_osax_dir.tmp");
+    snprintf(osax_base_dir, sizeof(osax_base_dir), "%s", "/tmp/yabai-plus_test_osax_dir.tmp");
     g_mock_csr_config = 0;
     int u1 = scripting_addition_uninstall();
     g_mock_csr_config = CSR_ALLOW_UNRESTRICTED_FS | CSR_ALLOW_TASK_FOR_PID;

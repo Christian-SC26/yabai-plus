@@ -261,8 +261,8 @@ TEST_FUNC(mouse_drag_coalescing_and_bsp_direct_flush, {
     loop.head = memory_pool_push(&loop.pool, sizeof(struct event));
     loop.head->next = NULL;
     loop.tail = loop.head;
-    loop.semaphore = sem_open("yabai_test_semaphore", O_CREAT, 0600, 0);
-    sem_unlink("yabai_test_semaphore");
+    loop.semaphore = sem_open("yabai-plus_test_sem", O_CREAT, 0600, 0);
+    sem_unlink("yabai-plus_test_sem");
 
     // Post 5 MOUSE_DRAGGED events
     for (int i = 0; i < 5; ++i) {

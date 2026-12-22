@@ -2,6 +2,7 @@ FRAMEWORK_PATH = -F/System/Library/PrivateFrameworks
 FRAMEWORK      = -framework Carbon -framework Cocoa -framework CoreServices -framework CoreVideo -framework SkyLight -framework Security
 CLI_FLAGS      =
 BUILD_FLAGS    = -std=c11 -Wall -Wextra -g -O0 -fvisibility=hidden -mmacosx-version-min=27.0 -fno-objc-arc -arch arm64 -sectcreate __TEXT __info_plist $(INFO_PLIST)
+NAME           = yabai-plus
 BUILD_PATH     = ./bin
 DOC_PATH       = ./doc
 SCRIPT_PATH    = ./scripts
@@ -12,7 +13,7 @@ OSAX_SRC       = ./src/osax/payload_bin.c ./src/osax/loader_bin.c ./src/osax/rfs
 YABAI_SRC      = ./src/manifest.m $(OSAX_SRC)
 OSAX_PATH      = ./src/osax
 INFO_PLIST     = $(ASSET_PATH)/Info.plist
-BINS           = $(BUILD_PATH)/yabai
+BINS           = $(BUILD_PATH)/$(NAME)
 
 .PHONY: all asan tsan install man icon archive publish sign clean-build clean
 
@@ -27,7 +28,7 @@ tsan: clean-build $(BINS)
 install: BUILD_FLAGS=-std=c11 -Wall -Wextra -DNDEBUG -O3 -fvisibility=hidden -mmacosx-version-min=27.0 -fno-objc-arc -arch arm64 -sectcreate __TEXT __info_plist $(INFO_PLIST)
 install: clean-build $(BINS) icon
 
-$(OSAX_SRC): $(OSAX_PATH)/loader.m $(OSAX_PATH)/payload.m $(OSAX_PATH)/arm64_payload.m $(OSAX_PATH)/rfs_payload.m $(OSAX_PATH)/common.h
+$(OSAX_SRC): $(OSAX_PATH)/loader.m $(OSAX_PATH)/payload.m $(OSAX_PATH)/arm64_payload.m $(OSAX_PATH)/rfs_payload.m $(OSAX_PATH)/common.h ./src/names.h
 	xcrun clang $(OSAX_PATH)/payload.m -shared -fPIC -O3 -mmacosx-version-min=27.0 -arch arm64e -o $(OSAX_PATH)/payload $(FRAMEWORK_PATH) -framework SkyLight -framework Foundation -framework Carbon
 	xcrun clang $(OSAX_PATH)/loader.m -O3 -mmacosx-version-min=27.0 -arch arm64e -o $(OSAX_PATH)/loader -framework Cocoa
 	# Apple Silicon Macs that run the arm64e.x1 slice of Dock.app (e.g. M6 on macOS 27) map the shared cache
@@ -46,14 +47,14 @@ $(OSAX_SRC): $(OSAX_PATH)/loader.m $(OSAX_PATH)/payload.m $(OSAX_PATH)/arm64_pay
 	rm -f $(OSAX_PATH)/rfs_payload
 
 man:
-	command -v asciidoctor >/dev/null 2>&1 && asciidoctor -b manpage $(DOC_PATH)/yabai.asciidoc -o $(DOC_PATH)/yabai.1 || true
+	command -v asciidoctor >/dev/null 2>&1 && asciidoctor -b manpage $(DOC_PATH)/$(NAME).asciidoc -o $(DOC_PATH)/$(NAME).1 || true
 
 icon:
-	./scripts/seticon.sh $(ASSET_PATH)/icon/2x/icon-512px@2x.png $(BUILD_PATH)/yabai || true
+	./scripts/seticon.sh $(ASSET_PATH)/icon/2x/icon-512px@2x.png $(BUILD_PATH)/$(NAME) || true
 
 publish:
-	sed -i '' "60s/^VERSION=.*/VERSION=\"$(shell $(BUILD_PATH)/yabai --version | cut -d "v" -f 2)\"/" $(SCRIPT_PATH)/install.sh
-	sed -i '' "61s/^EXPECTED_HASH=.*/EXPECTED_HASH=\"$(shell shasum -a 256 $(BUILD_PATH)/$(shell $(BUILD_PATH)/yabai --version).tar.gz | cut -d " " -f 1)\"/" $(SCRIPT_PATH)/install.sh
+	sed -i '' "60s/^VERSION=.*/VERSION=\"$(shell $(BUILD_PATH)/$(NAME) --version | cut -d "v" -f 2)\"/" $(SCRIPT_PATH)/install.sh
+	sed -i '' "61s/^EXPECTED_HASH=.*/EXPECTED_HASH=\"$(shell shasum -a 256 $(BUILD_PATH)/$(shell $(BUILD_PATH)/$(NAME) --version).tar.gz | cut -d " " -f 1)\"/" $(SCRIPT_PATH)/install.sh
 
 archive: man install sign icon
 	rm -rf $(ARCH_PATH)
@@ -62,7 +63,7 @@ archive: man install sign icon
 	cp -r $(DOC_PATH) $(ARCH_PATH)/
 	cp -r $(SMP_PATH) $(ARCH_PATH)/
 	cp -r $(ASSET_PATH) $(ARCH_PATH)/
-	tar -cvzf $(BUILD_PATH)/$(shell $(BUILD_PATH)/yabai --version).tar.gz $(ARCH_PATH)
+	tar -cvzf $(BUILD_PATH)/$(shell $(BUILD_PATH)/$(NAME) --version).tar.gz $(ARCH_PATH)
 	rm -rf $(ARCH_PATH)
 
 SIGN_IDENTITY ?= $(shell security find-identity -v -p codesigning 2>/dev/null | grep "Developer ID Application:" | head -n 1 | sed -e 's/.*"\([^"]*\)".*/\1/')
@@ -71,8 +72,8 @@ SIGN_IDENTITY := -
 endif
 
 sign:
-	xattr -c $(BUILD_PATH)/yabai
-	codesign -fs "$(SIGN_IDENTITY)" --options runtime --timestamp $(BUILD_PATH)/yabai
+	xattr -c $(BUILD_PATH)/$(NAME)
+	codesign -fs "$(SIGN_IDENTITY)" --options runtime --timestamp $(BUILD_PATH)/$(NAME)
 
 clean-build:
 	rm -rf $(BUILD_PATH)
@@ -80,6 +81,6 @@ clean-build:
 clean: clean-build
 	rm -f $(OSAX_SRC)
 
-$(BUILD_PATH)/yabai: $(YABAI_SRC)
+$(BUILD_PATH)/$(NAME): $(YABAI_SRC)
 	mkdir -p $(BUILD_PATH)
 	xcrun clang $^ $(BUILD_FLAGS) $(CLI_FLAGS) $(FRAMEWORK_PATH) $(FRAMEWORK) -o $@

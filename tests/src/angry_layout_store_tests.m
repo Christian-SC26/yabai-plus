@@ -7,7 +7,7 @@ ANGRY_TEST(resolvesLayoutStorePathForNullAndCustomPaths) {
     NSString *p1 = layout_store_resolve_path(NULL, sid);
     NSString *p2 = layout_store_resolve_path("~/test_layout.json", sid);
     ANGRY_ASSERT_ALL("layout_store_resolve_path failed",
-                     [p1 containsString:@".config/yabai/layouts"],
+                     [p1 containsString:@".config/yabai-plus/layouts"],
                      [p2 containsString:@"test_layout.json"]);
 }
 
@@ -20,9 +20,9 @@ ANGRY_TEST(resolvesLayoutStoreSessionPathForNullAndCustomPaths) {
 }
 
 ANGRY_TEST(ensuresDirectoryExistsForTargetFilePath) {
-    NSString *test_p = @"/tmp/yabai_test_dir_angry/test.json";
+    NSString *test_p = @"/tmp/yabai-plus_test_dir_angry/test.json";
     bool ok = layout_store_ensure_dir(test_p);
-    [[NSFileManager defaultManager] removeItemAtPath:@"/tmp/yabai_test_dir_angry" error:nil];
+    [[NSFileManager defaultManager] removeItemAtPath:@"/tmp/yabai-plus_test_dir_angry" error:nil];
     ANGRY_ASSERT(ok, "layout_store_ensure_dir failed to ensure directory");
 }
 
@@ -79,7 +79,7 @@ ANGRY_TEST(refusesToSaveLayoutOfFloatingSpace) {
     char out_p[256] = {0}, err[256] = {0};
     uint64_t sid = 0x7E573001ULL;
     space_manager_find_view(&g_space_manager, sid)->layout = VIEW_FLOAT;
-    bool saved = layout_store_save(sid, "/tmp/yabai_layout_test.json", out_p, sizeof(out_p), err, sizeof(err));
+    bool saved = layout_store_save(sid, "/tmp/yabai-plus_layout_test.json", out_p, sizeof(out_p), err, sizeof(err));
     ANGRY_ASSERT_ALL("expected saving a floating space to be refused",
                      !saved,
                      strstr(err, "BSP") != NULL);
@@ -108,8 +108,8 @@ ANGRY_TEST(restoresSpaceLayoutFromFileHandlingMissingFile) {
 
 ANGRY_TEST(savesSessionStateToFileHandlingErrors) {
     char out_p[256] = {0}, err[256] = {0};
-    bool ok = layout_store_save_session("/tmp/yabai_session_test.json", out_p, sizeof(out_p), err, sizeof(err));
-    [[NSFileManager defaultManager] removeItemAtPath:@"/tmp/yabai_session_test.json" error:nil];
+    bool ok = layout_store_save_session("/tmp/yabai-plus_session_test.json", out_p, sizeof(out_p), err, sizeof(err));
+    [[NSFileManager defaultManager] removeItemAtPath:@"/tmp/yabai-plus_session_test.json" error:nil];
     ANGRY_ASSERT(ok, "layout_store_save_session failed to save session file");
 }
 

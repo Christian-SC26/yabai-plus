@@ -451,7 +451,7 @@ ANGRY_TEST(terminatesMessageLoopImmediatelyWhenNotRunning) {
 }
 
 ANGRY_TEST(initializesAndTerminatesMessageLoopSocket) {
-    char *path = "/tmp/yabai_test_angry_sock.socket";
+    char *path = "/tmp/yabai-plus_test_angry_sock.socket";
     bool ok = message_loop_begin(path);
     g_message_loop.is_running = false;
     close(g_message_loop.sockfd);

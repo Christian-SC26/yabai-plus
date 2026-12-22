@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Fail when the scripting-addition sources changed since the last release but OSAX_VERSION did not.
-# `yabai --load-sa` only reinstalls the payload when OSAX_VERSION differs from the installed one,
+# `yabai-plus --load-sa` only reinstalls the payload when OSAX_VERSION differs from the installed one,
 # so a payload change without a version bump never reaches users who already have it installed.
 #
 # Usage: scripts/check-osax-version.sh [base-ref]   (default: the most recent tag)

@@ -29,11 +29,11 @@ static char sa_plist[] =
     "<key>CFBundleExecutable</key>\n"
     "<string>loader</string>\n"
     "<key>CFBundleIdentifier</key>\n"
-    "<string>com.asmvik.yabai-osax</string>\n"
+    "<string>"YABAI_BUNDLE_ID"-osax</string>\n"
     "<key>CFBundleInfoDictionaryVersion</key>\n"
     "<string>6.0</string>\n"
     "<key>CFBundleName</key>\n"
-    "<string>yabai</string>\n"
+    "<string>"YABAI_NAME"</string>\n"
     "<key>CFBundlePackageType</key>\n"
     "<string>osax</string>\n"
     "<key>CFBundleShortVersionString</key>\n"
@@ -58,7 +58,7 @@ static char sa_bundle_plist[] =
     "<key>CFBundleExecutable</key>\n"
     "<string>payload</string>\n"
     "<key>CFBundleIdentifier</key>\n"
-    "<string>com.asmvik.yabai-sa</string>\n"
+    "<string>"YABAI_BUNDLE_ID"-sa</string>\n"
     "<key>CFBundleInfoDictionaryVersion</key>\n"
     "<string>6.0</string>\n"
     "<key>CFBundleName</key>\n"
@@ -78,7 +78,7 @@ static char sa_bundle_plist[] =
 
 static void scripting_addition_set_path(void)
 {
-    snprintf(osax_base_dir, sizeof(osax_base_dir), "%s", "/Library/ScriptingAdditions/yabai.osax");
+    snprintf(osax_base_dir, sizeof(osax_base_dir), "%s", YABAI_OSAX_PATH);
 
     snprintf(osax_contents_dir, sizeof(osax_contents_dir), "%s/%s", osax_base_dir, "Contents");
     snprintf(osax_contents_macos_dir, sizeof(osax_contents_macos_dir), "%s/%s", osax_contents_dir, "MacOS");
@@ -355,7 +355,7 @@ static bool scripting_addition_is_arm64e_enabled(void)
 
 static bool mach_loader_inject_payload(void)
 {
-    FILE *handle = popen("/Library/ScriptingAdditions/yabai.osax/Contents/MacOS/loader", "r");
+    FILE *handle = popen(YABAI_OSAX_PATH "/Contents/MacOS/loader", "r");
     if (!handle) return false;
 
     int result = pclose(handle);
@@ -371,23 +371,23 @@ static bool mach_loader_inject_payload(void)
 }
 
 //
-// NOTE: loads the real fullscreen payload into an app, run as `sudo yabai --load-rfs <pid>` by the
+// NOTE: loads the real fullscreen payload into an app, run as `sudo yabai-plus --load-rfs <pid>` by the
 // daemon. Only into a process of the user that ran sudo, and only from the installed osax.
 //
 int scripting_addition_load_rfs(pid_t pid)
 {
     if (!is_root()) {
-        warn("yabai: real-fullscreen must be loaded as root!\n");
+        warn("yabai-plus: real-fullscreen must be loaded as root!\n");
         return 1;
     }
 
     if (!scripting_addition_is_sip_friendly()) {
-        warn("yabai: System Integrity Protection: Filesystem Protections and Debugging Restrictions must be disabled!\n");
+        warn("yabai-plus: System Integrity Protection: Filesystem Protections and Debugging Restrictions must be disabled!\n");
         return 1;
     }
 
     if (scripting_addition_check() != 0) {
-        warn("yabai: the scripting-addition is missing or outdated, run 'sudo yabai --load-sa' first!\n");
+        warn("yabai-plus: the scripting-addition is missing or outdated, run 'sudo yabai-plus --load-sa' first!\n");
         return 1;
     }
 
@@ -395,7 +395,7 @@ int scripting_addition_load_rfs(pid_t pid)
     char *sudo_uid = getenv("SUDO_UID");
     if (pid <= 1 || proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, sizeof(info)) != sizeof(info) ||
         !sudo_uid || info.pbsi_uid != (uid_t) strtoul(sudo_uid, NULL, 10)) {
-        warn("yabai: real-fullscreen can only be loaded into a process of the user that ran sudo!\n");
+        warn("yabai-plus: real-fullscreen can only be loaded into a process of the user that ran sudo!\n");
         return 1;
     }
 
@@ -407,7 +407,7 @@ int scripting_addition_load_rfs(pid_t pid)
 
     int result = pclose(handle);
     if (!WIFEXITED(result) || WEXITSTATUS(result) != 0) {
-        warn("yabai: could not load real-fullscreen into pid %d!\n", pid);
+        warn("yabai-plus: could not load real-fullscreen into pid %d!\n", pid);
         return 1;
     }
 
@@ -417,13 +417,13 @@ int scripting_addition_load_rfs(pid_t pid)
 int scripting_addition_uninstall(void)
 {
     if (!scripting_addition_is_sip_friendly()) {
-        warn("yabai: System Integrity Protection: Filesystem Protections and Debugging Restrictions must be disabled!\n");
+        warn("yabai-plus: System Integrity Protection: Filesystem Protections and Debugging Restrictions must be disabled!\n");
         notify("scripting-addition", "System Integrity Protection: Filesystem Protections and Debugging Restrictions must be disabled!");
         return 1;
     }
 
     if (!is_root()) {
-        warn("yabai: scripting-addition must be uninstalled as root!\n");
+        warn("yabai-plus: scripting-addition must be uninstalled as root!\n");
         notify("scripting-addition", "must be uninstalled as root!");
         return 1;
     }
@@ -439,14 +439,14 @@ int scripting_addition_load(void)
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
 
     if (!is_root()) {
-        warn("yabai: scripting-addition must be loaded as root!\n");
+        warn("yabai-plus: scripting-addition must be loaded as root!\n");
         notify("scripting-addition", "must be loaded as root!");
         result = 1;
         goto out;
     }
 
     if (!scripting_addition_is_sip_friendly()) {
-        warn("yabai: System Integrity Protection: Filesystem Protections and Debugging Restrictions must be disabled!\n");
+        warn("yabai-plus: System Integrity Protection: Filesystem Protections and Debugging Restrictions must be disabled!\n");
         notify("scripting-addition", "System Integrity Protection: Filesystem Protections and Debugging Restrictions must be disabled!");
         result = 1;
         goto out;
@@ -458,14 +458,14 @@ int scripting_addition_load(void)
     }
 
     if (!scripting_addition_is_arm64e_enabled()) {
-        warn("yabai: missing required nvram boot-arg '-arm64e_preview_abi'!\n");
+        warn("yabai-plus: missing required nvram boot-arg '-arm64e_preview_abi'!\n");
         notify("scripting-addition", "missing required nvram boot-arg '-arm64e_preview_abi'!");
         result = 1;
         goto out;
     }
 
     if (!mach_loader_inject_payload()) {
-        warn("yabai: scripting-addition failed to inject payload into Dock.app!\n");
+        warn("yabai-plus: scripting-addition failed to inject payload into Dock.app!\n");
         notify("scripting-addition", "failed to inject payload into Dock.app!");
         result = 1;
         goto out;

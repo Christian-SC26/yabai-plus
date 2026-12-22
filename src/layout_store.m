@@ -19,7 +19,7 @@ static inline id layout_store_number(id value)
 static NSString *layout_store_resolve_path(const char *name_or_path, uint64_t sid)
 {
     NSString *home = NSHomeDirectory();
-    NSString *dir = [home stringByAppendingPathComponent:@".config/yabai/layouts"];
+    NSString *dir = [home stringByAppendingPathComponent:@".config/" YABAI_NAME "/layouts"];
 
     if (!name_or_path || !*name_or_path) {
         int index = space_manager_mission_control_index(sid);
@@ -45,7 +45,7 @@ static NSString *layout_store_resolve_path(const char *name_or_path, uint64_t si
 static NSString *layout_store_resolve_session_path(const char *name_or_path)
 {
     NSString *home = NSHomeDirectory();
-    NSString *dir = [home stringByAppendingPathComponent:@".config/yabai/layouts"];
+    NSString *dir = [home stringByAppendingPathComponent:@".config/" YABAI_NAME "/layouts"];
 
     if (!name_or_path || !*name_or_path) {
         return [dir stringByAppendingPathComponent:@"session.json"];

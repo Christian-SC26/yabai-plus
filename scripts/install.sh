@@ -1,13 +1,13 @@
 #!/usr/bin/env sh
 
 #
-# This script will install the latest pre-built yabai release from GitHub.
+# This script will install the latest pre-built yabai-plus release from GitHub.
 # Depends on curl, shasum, tar, cp, cut.
 #
-# ARG1:   Directory in which to store the yabai binary; must be an absolutepath.
+# ARG1:   Directory in which to store the yabai-plus binary; must be an absolutepath.
 #         Fallback: /usr/local/bin
 #
-# ARG2:   Directory in which to store the yabai man-page; must be an absolutepath.
+# ARG2:   Directory in which to store the yabai-plus man-page; must be an absolutepath.
 #         Fallback: /usr/local/man/man1
 #
 # Author: Åsmund Vikane
@@ -56,7 +56,7 @@ if [ ! -w "$MAN_DIR" ]; then
 fi
 
 AUTHOR="Christian-SC26"
-NAME="yabai"
+NAME="yabai-plus"
 VERSION="7.13.0"
 EXPECTED_HASH="fa6b81078d59be4f1f1d2aaa45ae7327b5b2b185f0ba52271add7da75e72ea2a"
 TMP_DIR="./${AUTHOR}-${NAME}-v${VERSION}-installer"
@@ -86,20 +86,20 @@ if [ "$FILE_HASH" = "$EXPECTED_HASH" ]; then
     fi
     echo "Finished copying files.."
     echo ""
-    echo "If you want yabai to be managed by launchd (start automatically upon login):"
-    echo "  yabai --start-service"
+    echo "If you want yabai-plus to be managed by launchd (start automatically upon login):"
+    echo "  yabai-plus --start-service"
     echo ""
     echo "When running as a launchd service logs will be found in:"
-    echo "  /tmp/yabai_<user>.[out|err].log"
+    echo "  /tmp/yabai-plus_<user>.[out|err].log"
     echo ""
     echo "If you are using the scripting-addition; remember to update your sudoers file:"
-    echo "  sudo visudo -f /private/etc/sudoers.d/yabai"
+    echo "  sudo visudo -f /private/etc/sudoers.d/yabai-plus"
     echo ""
     echo "Sudoers file configuration row:"
-    echo "  $(whoami) ALL=(root) NOPASSWD: sha256:$(shasum -a 256 ${BIN_DIR}/yabai | cut -d " " -f 1) ${BIN_DIR}/yabai --load-sa"
+    echo "  $(whoami) ALL=(root) NOPASSWD: sha256:$(shasum -a 256 ${BIN_DIR}/yabai-plus | cut -d " " -f 1) ${BIN_DIR}/yabai-plus --load-sa"
     echo ""
     echo "For real fullscreen (window --toggle real-fullscreen), also add:"
-    echo "  $(whoami) ALL=(root) NOPASSWD: ${BIN_DIR}/yabai --load-rfs *"
+    echo "  $(whoami) ALL=(root) NOPASSWD: ${BIN_DIR}/yabai-plus --load-rfs *"
     echo ""
     echo "README: https://github.com/asmvik/yabai/wiki/Installing-yabai-(latest-release)#configure-scripting-addition"
 else

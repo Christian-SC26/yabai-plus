@@ -2,12 +2,12 @@
 #define RFS_H
 
 //
-// NOTE: real fullscreen. yabai loads src/osax/rfs_payload.m into an app with `sudo yabai --load-rfs <pid>`
+// NOTE: real fullscreen. yabai loads src/osax/rfs_payload.m into an app with `sudo yabai-plus --load-rfs <pid>`
 // and talks to it over distributed notifications; see the payload for the commands.
 //
 
-#define RFS_CHANNEL_FMT "com.asmvik.yabai.rfs.%d"
-#define RFS_LOADED_NOTIFICATION "com.asmvik.yabai.rfs.loaded"
+#define RFS_CHANNEL_FMT YABAI_BUNDLE_ID ".rfs.%d"
+#define RFS_LOADED_NOTIFICATION YABAI_BUNDLE_ID ".rfs.loaded"
 
 // NOTE: zero means unset, so a rule or an app that says nothing falls back to the config.
 enum rfs_bar

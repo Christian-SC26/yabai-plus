@@ -223,16 +223,16 @@ uint64_t decode_adrp_add(uint64_t addr, uint64_t offset)
 static void init_instances()
 {
     NSOperatingSystemVersion os_version = [[NSProcessInfo processInfo] operatingSystemVersion];
-    NSLog(@"[yabai-sa] checking for macOS %ld.%ld.%ld compatibility!", os_version.majorVersion, os_version.minorVersion, os_version.patchVersion);
+    NSLog(@"[yabai-plus-sa] checking for macOS %ld.%ld.%ld compatibility!", os_version.majorVersion, os_version.minorVersion, os_version.patchVersion);
 
     if (os_version.majorVersion != 27) {
-        NSLog(@"[yabai-sa] spaces functionality is only supported on macOS 27");
+        NSLog(@"[yabai-plus-sa] spaces functionality is only supported on macOS 27");
         return;
     }
 
     uint64_t baseaddr = image_base_address();
     if (!baseaddr) {
-        NSLog(@"[yabai-sa] could not locate the image of the Dock! spaces functionality will not work!");
+        NSLog(@"[yabai-plus-sa] could not locate the image of the Dock! spaces functionality will not work!");
         return;
     }
 
@@ -241,20 +241,20 @@ static void init_instances()
     uint64_t dock_spaces_addr = hex_find_seq(baseaddr + dock_spaces_start, dock_spaces_pattern);
     if (dock_spaces_addr == 0) {
         dock_spaces = nil;
-        NSLog(@"[yabai-sa] could not locate pointer to dock.spaces! spaces functionality will not work!");
+        NSLog(@"[yabai-plus-sa] could not locate pointer to dock.spaces! spaces functionality will not work!");
     } else {
         uint64_t dock_spaces_offset = decode_adrp_add(dock_spaces_addr, dock_spaces_addr - baseaddr);
-        NSLog(@"[yabai-sa] (0x%llx) dock.spaces found at address 0x%llX (0x%llx)", baseaddr, dock_spaces_offset, dock_spaces_offset - baseaddr);
+        NSLog(@"[yabai-plus-sa] (0x%llx) dock.spaces found at address 0x%llX (0x%llx)", baseaddr, dock_spaces_offset, dock_spaces_offset - baseaddr);
         dock_spaces = [(*(id *)(baseaddr + dock_spaces_offset)) retain];
     }
 
     uint64_t dppm_addr = is_macos_27_2 ? 0 : hex_find_seq(baseaddr + dppm_start, dppm_pattern);
     if (dppm_addr == 0) {
         dp_desktop_picture_manager = nil;
-        NSLog(@"[yabai-sa] could not locate pointer to dppm! moving spaces will not work!");
+        NSLog(@"[yabai-plus-sa] could not locate pointer to dppm! moving spaces will not work!");
     } else {
         uint64_t dppm_offset = decode_adrp_add(dppm_addr, dppm_addr - baseaddr);
-        NSLog(@"[yabai-sa] (0x%llx) dppm found at address 0x%llX (0x%llx)", baseaddr, dppm_offset, dppm_offset - baseaddr);
+        NSLog(@"[yabai-plus-sa] (0x%llx) dppm found at address 0x%llX (0x%llx)", baseaddr, dppm_offset, dppm_offset - baseaddr);
         dp_desktop_picture_manager = [(*(id *)(baseaddr + dppm_offset)) retain];
 
         //
@@ -274,37 +274,37 @@ static void init_instances()
 
     uint64_t add_space_addr = hex_find_seq(baseaddr + add_space_start, add_space_pattern);
     if (add_space_addr == 0x0) {
-        NSLog(@"[yabai-sa] failed to get pointer to addSpace function..");
+        NSLog(@"[yabai-plus-sa] failed to get pointer to addSpace function..");
         add_space_fp = 0;
     } else {
-        NSLog(@"[yabai-sa] (0x%llx) addSpace found at address 0x%llX (0x%llx)", baseaddr, add_space_addr, add_space_addr - baseaddr);
+        NSLog(@"[yabai-plus-sa] (0x%llx) addSpace found at address 0x%llX (0x%llx)", baseaddr, add_space_addr, add_space_addr - baseaddr);
         add_space_fp = (uint64_t) ptrauth_sign_unauthenticated((void *) add_space_addr, ptrauth_key_asia, 0);
     }
 
     uint64_t remove_space_addr = hex_find_seq(baseaddr + remove_space_start, remove_space_pattern);
     if (remove_space_addr == 0x0) {
-        NSLog(@"[yabai-sa] failed to get pointer to removeSpace function..");
+        NSLog(@"[yabai-plus-sa] failed to get pointer to removeSpace function..");
         remove_space_fp = 0;
     } else {
-        NSLog(@"[yabai-sa] (0x%llx) removeSpace found at address 0x%llX (0x%llx)", baseaddr, remove_space_addr, remove_space_addr - baseaddr);
+        NSLog(@"[yabai-plus-sa] (0x%llx) removeSpace found at address 0x%llX (0x%llx)", baseaddr, remove_space_addr, remove_space_addr - baseaddr);
         remove_space_fp = (uint64_t) ptrauth_sign_unauthenticated((void *) remove_space_addr, ptrauth_key_asia, 0);
     }
 
     uint64_t move_space_addr = is_macos_27_2 ? 0 : hex_find_seq(baseaddr + move_space_start, move_space_pattern);
     if (move_space_addr == 0x0) {
-        NSLog(@"[yabai-sa] failed to get pointer to moveSpace function..");
+        NSLog(@"[yabai-plus-sa] failed to get pointer to moveSpace function..");
         move_space_fp = 0;
     } else {
-        NSLog(@"[yabai-sa] (0x%llx) moveSpace found at address 0x%llX (0x%llx)", baseaddr, move_space_addr, move_space_addr - baseaddr);
+        NSLog(@"[yabai-plus-sa] (0x%llx) moveSpace found at address 0x%llX (0x%llx)", baseaddr, move_space_addr, move_space_addr - baseaddr);
         move_space_fp = (uint64_t) ptrauth_sign_unauthenticated((void *) move_space_addr, ptrauth_key_asia, 0);
     }
 
     uint64_t set_front_window_addr = is_macos_27_2 ? 0 : hex_find_seq(baseaddr + set_front_window_start, set_front_window_pattern);
     if (set_front_window_addr == 0x0) {
-        NSLog(@"[yabai-sa] failed to get pointer to setFrontWindow function..");
+        NSLog(@"[yabai-plus-sa] failed to get pointer to setFrontWindow function..");
         set_front_window_fp = 0;
     } else {
-        NSLog(@"[yabai-sa] (0x%llx) setFrontWindow found at address 0x%llX (0x%llx)", baseaddr, set_front_window_addr, set_front_window_addr - baseaddr);
+        NSLog(@"[yabai-plus-sa] (0x%llx) setFrontWindow found at address 0x%llX (0x%llx)", baseaddr, set_front_window_addr, set_front_window_addr - baseaddr);
         set_front_window_fp = (uint64_t) ptrauth_sign_unauthenticated((void *) set_front_window_addr, ptrauth_key_asia, 0);
     }
 
@@ -314,18 +314,24 @@ static void init_instances()
     //
 
     sls_space_move = is_macos_27_2 && dock_spaces != nil && move_space_fp == 0;
-    if (sls_space_move) NSLog(@"[yabai-sa] moving spaces through the WindowServer..");
+    if (sls_space_move) NSLog(@"[yabai-plus-sa] moving spaces through the WindowServer..");
 
     animation_time_addr = hex_find_seq(baseaddr + fix_animation_start, fix_animation_pattern);
+    bool is_patched = false;
     if (animation_time_addr == 0x0) {
-        NSLog(@"[yabai-sa] failed to get pointer to animation-time..");
-    } else {
-        NSLog(@"[yabai-sa] (0x%llx) animation_time_addr found at address 0x%llX (0x%llx)", baseaddr, animation_time_addr, animation_time_addr - baseaddr);
+        animation_time_addr = hex_find_seq(baseaddr + fix_animation_start, fix_animation_done_pattern);
+        is_patched = animation_time_addr != 0x0;
+    }
+
+    if (animation_time_addr == 0x0) {
+        NSLog(@"[yabai-plus-sa] failed to get pointer to animation-time..");
+    } else if (!is_patched) {
+        NSLog(@"[yabai-plus-sa] (0x%llx) animation_time_addr found at address 0x%llX (0x%llx)", baseaddr, animation_time_addr, animation_time_addr - baseaddr);
         if (vm_protect(mach_task_self(), page_align(animation_time_addr), vm_page_size, 0, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY) == KERN_SUCCESS) {
             *(uint32_t *) animation_time_addr = 0x2f00e400;
             vm_protect(mach_task_self(), page_align(animation_time_addr), vm_page_size, 0, VM_PROT_READ | VM_PROT_EXECUTE);
         } else {
-            NSLog(@"[yabai-sa] animation_time_addr vm_protect failed; unable to patch instruction!");
+            NSLog(@"[yabai-plus-sa] animation_time_addr vm_protect failed; unable to patch instruction!");
         }
     }
 }
@@ -1505,11 +1511,11 @@ static bool start_daemon(char *socket_path)
 __attribute__((constructor))
 void load_payload(void)
 {
-    NSLog(@"[yabai-sa] loaded payload..");
+    NSLog(@"[yabai-plus-sa] loaded payload..");
 
     const char *user = getenv("USER");
     if (!user) {
-        NSLog(@"[yabai-sa] could not get 'env USER'! abort..");
+        NSLog(@"[yabai-plus-sa] could not get 'env USER'! abort..");
         return;
     }
 
@@ -1517,8 +1523,8 @@ void load_payload(void)
     snprintf(socket_file, sizeof(socket_file), SA_SOCKET_PATH_FMT, user);
 
     if (start_daemon(socket_file)) {
-        NSLog(@"[yabai-sa] now listening..");
+        NSLog(@"[yabai-plus-sa] now listening..");
     } else {
-        NSLog(@"[yabai-sa] failed to spawn thread..");
+        NSLog(@"[yabai-plus-sa] failed to spawn thread..");
     }
 }

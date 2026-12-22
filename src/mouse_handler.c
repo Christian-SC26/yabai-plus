@@ -27,7 +27,7 @@ static void mouse_handler_quit_if_untrusted(struct mouse_state *mouse_state)
     CFMachPortRef handle = __atomic_load_n(&mouse_state->handle, __ATOMIC_RELAXED);
     if (handle) CGEventTapEnable(handle, false);
 
-    warn("yabai: accessibility access was revoked! abort..\n");
+    warn("yabai-plus: accessibility access was revoked! abort..\n");
     exit(EXIT_FAILURE);
 }
 
@@ -433,14 +433,14 @@ bool mouse_handler_begin(struct mouse_state *mouse_state, uint32_t mask)
     if (mouse_handler_create(mouse_state, mask)) {
         if (mouse_handler_unavailable) {
             mouse_handler_unavailable = false;
-            warn("yabai: mouse event tap created, mouse features are now enabled.\n");
+            warn("yabai-plus: mouse event tap created, mouse features are now enabled.\n");
         }
         return true;
     }
 
     if (!mouse_handler_unavailable) {
         mouse_handler_unavailable = true;
-        warn("yabai: could not create the mouse event tap (full Accessibility / System & App Protection Override access is required)! "
+        warn("yabai-plus: could not create the mouse event tap (full Accessibility / System & App Protection Override access is required)! "
              "running without mouse features (focus_follows_mouse, mouse_modifier actions); retrying every %.0fs..\n",
              MOUSE_HANDLER_RETRY_INTERVAL);
     }

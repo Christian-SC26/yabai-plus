@@ -124,22 +124,9 @@ ANGRY_TEST(returnsNullWhenSearchingInNonexistentLibrary)
 ANGRY_TEST(populatesCurrentUserLaunchdPlistPath)
 {
     char *path = populate_plist_path();
-    bool valid = ANGRY_ALL(path, strstr(path, "Library/LaunchAgents/com.asmvik.yabai.plist") != NULL);
+    bool valid = ANGRY_ALL(path, strstr(path, "Library/LaunchAgents/com.christian-sc26.yabai-plus.plist") != NULL);
     free(path);
     ANGRY_ASSERT(valid, "launchd plist path generator must target user LaunchAgents folder");
-}
-
-ANGRY_TEST(populatesLegacyCurrentUserLaunchdPlistPath)
-{
-    CFStringRef home_ref = (__bridge CFStringRef) NSHomeDirectoryForUser(NULL);
-    char *home = home_ref ? cfstring_copy(home_ref) : NULL;
-    int size = strlen(_PATH_LEGACY_YABAI_PLIST) - 2 + strlen(home) + 1;
-    char *path = malloc(size);
-    snprintf(path, size, _PATH_LEGACY_YABAI_PLIST, home);
-    bool valid = ANGRY_ALL(path, strstr(path, "com.koekeishiya.yabai.plist") != NULL);
-    free(home);
-    free(path);
-    ANGRY_ASSERT(valid, "legacy launchd plist path generator must target koekeishiya plist");
 }
 
 ANGRY_TEST(executesSimpleBinaryViaSafeExecReturningZero)
@@ -363,10 +350,10 @@ ANGRY_TEST(convertsInt32ToCfString)
 
 ANGRY_TEST(resolvesConfigurationFileUnderXdgConfigHome)
 {
-    char dir[] = "/tmp/yabai_xdg_XXXXXX";
+    char dir[] = "/tmp/yabai-plus_xdg_XXXXXX";
     mkdtemp(dir);
     char sub[MAXLEN], file[MAXLEN], found[MAXLEN] = {0};
-    snprintf(sub, sizeof(sub), "%s/yabai", dir);
+    snprintf(sub, sizeof(sub), "%s/yabai-plus", dir);
     snprintf(file, sizeof(file), "%s/angryrc", sub);
     mkdir(sub, 0755);
     fclose(fopen(file, "w"));
@@ -481,16 +468,16 @@ ANGRY_TEST(populatesLaunchdServicePlist)
 
 ANGRY_TEST(ensuresDirectoryPathExistsBeforeWriting)
 {
-    char path[] = "/tmp/yabai_test_dir_ensure/service.plist";
+    char path[] = "/tmp/yabai-plus_test_dir_ensure/service.plist";
     ensure_directory_exists(path);
-    bool exists = directory_exists("/tmp/yabai_test_dir_ensure");
-    rmdir("/tmp/yabai_test_dir_ensure");
+    bool exists = directory_exists("/tmp/yabai-plus_test_dir_ensure");
+    rmdir("/tmp/yabai-plus_test_dir_ensure");
     ANGRY_ASSERT(exists, "expected ensure_directory_exists to create parent folder");
 }
 
 ANGRY_TEST(installsServiceInternalToFile)
 {
-    char path[] = "/tmp/yabai_test_internal.plist";
+    char path[] = "/tmp/yabai-plus_test_internal.plist";
     int res = service_install_internal(path, "/opt/homebrew/bin/yabai");
     bool ok = file_exists(path);
     unlink(path);
@@ -499,31 +486,9 @@ ANGRY_TEST(installsServiceInternalToFile)
                      ok);
 }
 
-ANGRY_TEST(removesLegacyServicePlist)
-{
-    char home[] = "/tmp/yabai_mock_home_XXXXXX";
-    mkdtemp(home);
-    char dir[MAXLEN], plist[MAXLEN];
-    snprintf(dir, sizeof(dir), "%s/Library", home);
-    mkdir(dir, 0755);
-    snprintf(dir, sizeof(dir), "%s/Library/LaunchAgents", home);
-    mkdir(dir, 0755);
-    snprintf(plist, sizeof(plist), _PATH_LEGACY_YABAI_PLIST, home);
-    fclose(fopen(plist, "w"));
-    g_mock_home = home;
-    service_cleanup_legacy();
-    bool removed = !file_exists(plist);
-    unlink(plist);
-    rmdir(dir);
-    snprintf(dir, sizeof(dir), "%s/Library", home);
-    rmdir(dir);
-    rmdir(home);
-    ANGRY_ASSERT(removed, "expected the legacy service plist to be removed");
-}
-
 ANGRY_TEST(installsLaunchdServiceToMockHomeDirectory)
 {
-    g_mock_home = "/tmp/yabai_mock_home";
+    g_mock_home = "/tmp/yabai-plus_mock_home";
     int res = service_install();
     char *p = populate_plist_path();
     unlink(p);
@@ -534,7 +499,7 @@ ANGRY_TEST(installsLaunchdServiceToMockHomeDirectory)
 
 ANGRY_TEST(uninstallsLaunchdServiceFromMockHomeDirectory)
 {
-    g_mock_home = "/tmp/yabai_mock_home";
+    g_mock_home = "/tmp/yabai-plus_mock_home";
     char *p = populate_plist_path();
     ensure_directory_exists(p);
     FILE *f = fopen(p, "w"); if (f) fclose(f);
@@ -546,7 +511,7 @@ ANGRY_TEST(uninstallsLaunchdServiceFromMockHomeDirectory)
 
 ANGRY_TEST(startsLaunchdServiceInMockEnvironment)
 {
-    g_mock_home = "/tmp/yabai_mock_home";
+    g_mock_home = "/tmp/yabai-plus_mock_home";
     int res = service_start();
     char *p = populate_plist_path();
     unlink(p);
@@ -557,7 +522,7 @@ ANGRY_TEST(startsLaunchdServiceInMockEnvironment)
 
 ANGRY_TEST(restartsLaunchdServiceInMockEnvironment)
 {
-    g_mock_home = "/tmp/yabai_mock_home";
+    g_mock_home = "/tmp/yabai-plus_mock_home";
     char *p = populate_plist_path();
     ensure_directory_exists(p);
     FILE *f = fopen(p, "w"); if (f) fclose(f);
@@ -570,7 +535,7 @@ ANGRY_TEST(restartsLaunchdServiceInMockEnvironment)
 
 ANGRY_TEST(stopsLaunchdServiceInMockEnvironment)
 {
-    g_mock_home = "/tmp/yabai_mock_home";
+    g_mock_home = "/tmp/yabai-plus_mock_home";
     char *p = populate_plist_path();
     ensure_directory_exists(p);
     FILE *f = fopen(p, "w"); if (f) fclose(f);
@@ -583,23 +548,23 @@ ANGRY_TEST(stopsLaunchdServiceInMockEnvironment)
 
 ANGRY_TEST(comparesExecutableCopiesByContent)
 {
-    char a[] = "/tmp/yabai_test_equal_a", b[] = "/tmp/yabai_test_equal_b", c[] = "/tmp/yabai_test_equal_c";
+    char a[] = "/tmp/yabai-plus_test_equal_a", b[] = "/tmp/yabai-plus_test_equal_b", c[] = "/tmp/yabai-plus_test_equal_c";
     FILE *f;
     f = fopen(a, "w"); fputs("same bytes", f); fclose(f);
     f = fopen(b, "w"); fputs("same bytes", f); fclose(f);
     f = fopen(c, "w"); fputs("other byte", f); fclose(f);
     bool same = service_files_equal(a, b);
     bool other = service_files_equal(a, c);
-    bool missing = service_files_equal(a, "/tmp/yabai_test_equal_missing");
+    bool missing = service_files_equal(a, "/tmp/yabai-plus_test_equal_missing");
     unlink(a); unlink(b); unlink(c);
     ANGRY_ASSERT_ALL("expected only files with the same bytes to compare equal", same, !other, !missing);
 }
 
 ANGRY_TEST(readsWhichExecutableServiceFileRuns)
 {
-    char path[] = "/tmp/yabai_test_runs.plist";
-    service_install_internal(path, "/Users/x/Library/Application Support/yabai/yabai");
-    bool runs_copy = service_plist_runs(path, "/Users/x/Library/Application Support/yabai/yabai");
+    char path[] = "/tmp/yabai-plus_test_runs.plist";
+    service_install_internal(path, "/Users/x/Library/Application Support/yabai-plus/yabai-plus");
+    bool runs_copy = service_plist_runs(path, "/Users/x/Library/Application Support/yabai-plus/yabai-plus");
     bool runs_brew = service_plist_runs(path, "/opt/homebrew/bin/yabai");
     unlink(path);
     ANGRY_ASSERT_ALL("expected the service file to name the executable it was written for", runs_copy, !runs_brew);
@@ -607,7 +572,7 @@ ANGRY_TEST(readsWhichExecutableServiceFileRuns)
 
 ANGRY_TEST(movesServiceToStableExecutableCopyOnRestart)
 {
-    g_mock_home = "/tmp/yabai_mock_home";
+    g_mock_home = "/tmp/yabai-plus_mock_home";
     char *p = populate_plist_path();
     char *exe = populate_executable_path();
     ensure_directory_exists(p);
@@ -629,7 +594,7 @@ ANGRY_TEST(movesServiceToStableExecutableCopyOnRestart)
 
 ANGRY_TEST(keepsIconAttributesInStableExecutableCopy)
 {
-    g_mock_home = "/tmp/yabai_mock_home";
+    g_mock_home = "/tmp/yabai-plus_mock_home";
     char *exe = populate_executable_path();
     unlink(exe);
     char self[PATH_MAX];
@@ -659,40 +624,40 @@ static void angry_write_file(const char *path, const char *text)
 
 ANGRY_TEST(findsNewerBuildOnPath)
 {
-    mkdir("/tmp/yabai_test_path_a", 0755);
-    mkdir("/tmp/yabai_test_path_b", 0755);
-    angry_write_file("/tmp/yabai_test_path_self", "old build");
-    angry_write_file("/tmp/yabai_test_path_b/yabai", "new build");
-    char *newer = service_newer_executable_on_path("/tmp/yabai_test_path_self", "/tmp/yabai_test_path_a:/tmp/yabai_test_path_b");
-    bool found = newer && strstr(newer, "/yabai_test_path_b/yabai");
+    mkdir("/tmp/yabai-plus_test_path_a", 0755);
+    mkdir("/tmp/yabai-plus_test_path_b", 0755);
+    angry_write_file("/tmp/yabai-plus_test_path_self", "old build");
+    angry_write_file("/tmp/yabai-plus_test_path_b/yabai-plus", "new build");
+    char *newer = service_newer_executable_on_path("/tmp/yabai-plus_test_path_self", "/tmp/yabai-plus_test_path_a:/tmp/yabai-plus_test_path_b");
+    bool found = newer && strstr(newer, "/yabai-plus_test_path_b/yabai-plus");
     free(newer);
-    unlink("/tmp/yabai_test_path_b/yabai");
-    unlink("/tmp/yabai_test_path_self");
-    rmdir("/tmp/yabai_test_path_a");
-    rmdir("/tmp/yabai_test_path_b");
+    unlink("/tmp/yabai-plus_test_path_b/yabai-plus");
+    unlink("/tmp/yabai-plus_test_path_self");
+    rmdir("/tmp/yabai-plus_test_path_a");
+    rmdir("/tmp/yabai-plus_test_path_b");
     ANGRY_ASSERT(found, "expected the first yabai on PATH to be reported when it is a different build");
 }
 
 ANGRY_TEST(ignoresSameBuildOnPath)
 {
-    mkdir("/tmp/yabai_test_path_c", 0755);
-    angry_write_file("/tmp/yabai_test_path_self2", "same build");
-    angry_write_file("/tmp/yabai_test_path_c/yabai", "same build");
-    char *newer = service_newer_executable_on_path("/tmp/yabai_test_path_self2", "/tmp/yabai_test_path_c");
-    unlink("/tmp/yabai_test_path_c/yabai");
-    unlink("/tmp/yabai_test_path_self2");
-    rmdir("/tmp/yabai_test_path_c");
+    mkdir("/tmp/yabai-plus_test_path_c", 0755);
+    angry_write_file("/tmp/yabai-plus_test_path_self2", "same build");
+    angry_write_file("/tmp/yabai-plus_test_path_c/yabai-plus", "same build");
+    char *newer = service_newer_executable_on_path("/tmp/yabai-plus_test_path_self2", "/tmp/yabai-plus_test_path_c");
+    unlink("/tmp/yabai-plus_test_path_c/yabai-plus");
+    unlink("/tmp/yabai-plus_test_path_self2");
+    rmdir("/tmp/yabai-plus_test_path_c");
     ANGRY_ASSERT(newer == NULL, "expected the same build on PATH to be no reason to restart");
 }
 
 ANGRY_TEST(skipsRunningExecutableOnPath)
 {
-    mkdir("/tmp/yabai_test_path_d", 0755);
-    angry_write_file("/tmp/yabai_test_path_d/yabai", "running build");
+    mkdir("/tmp/yabai-plus_test_path_d", 0755);
+    angry_write_file("/tmp/yabai-plus_test_path_d/yabai-plus", "running build");
     char self[PATH_MAX];
-    realpath("/tmp/yabai_test_path_d/yabai", self);
-    char *newer = service_newer_executable_on_path(self, "/tmp/yabai_test_path_d");
-    unlink("/tmp/yabai_test_path_d/yabai");
-    rmdir("/tmp/yabai_test_path_d");
+    realpath("/tmp/yabai-plus_test_path_d/yabai-plus", self);
+    char *newer = service_newer_executable_on_path(self, "/tmp/yabai-plus_test_path_d");
+    unlink("/tmp/yabai-plus_test_path_d/yabai-plus");
+    rmdir("/tmp/yabai-plus_test_path_d");
     ANGRY_ASSERT(newer == NULL, "expected the running executable on PATH to be skipped");
 }

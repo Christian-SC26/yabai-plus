@@ -1,6 +1,5 @@
-#define SA_SOCKET_PATH_FMT      "/tmp/yabai-sa_%s.socket"
-#define SOCKET_PATH_FMT         "/tmp/yabai_%s.socket"
-#define LCFILE_PATH_FMT         "/tmp/yabai_%s.lock"
+#define SOCKET_PATH_FMT         "/tmp/" YABAI_NAME "_%s.socket"
+#define LCFILE_PATH_FMT         "/tmp/" YABAI_NAME "_%s.lock"
 
 #define SCRPT_ADD_LOAD_OPT      "--load-sa"
 #define SCRPT_ADD_UNINSTALL_OPT "--uninstall-sa"
@@ -56,12 +55,12 @@ pid_t g_pid;
 static int client_send_message(int argc, char **argv)
 {
     if (argc <= 1) {
-        error("yabai-msg: no arguments given! abort..\n");
+        error("yabai-plus-msg: no arguments given! abort..\n");
     }
 
     char *user = getenv("USER");
     if (!user) {
-        error("yabai-msg: 'env USER' not set! abort..\n");
+        error("yabai-plus-msg: 'env USER' not set! abort..\n");
     }
 
     int message_length = argc;
@@ -88,15 +87,15 @@ static int client_send_message(int argc, char **argv)
     snprintf(socket_file, sizeof(socket_file), SOCKET_PATH_FMT, user);
 
     if (!socket_open(&sockfd)) {
-        error("yabai-msg: failed to open socket..\n");
+        error("yabai-plus-msg: failed to open socket..\n");
     }
 
     if (!socket_connect(sockfd, socket_file)) {
-        error("yabai-msg: failed to connect to socket..\n");
+        error("yabai-plus-msg: failed to connect to socket..\n");
     }
 
     if (send(sockfd, message, sizeof(int)+message_length, 0) == -1) {
-        error("yabai-msg: failed to send data..\n");
+        error("yabai-plus-msg: failed to send data..\n");
     }
 
     shutdown(sockfd, SHUT_WR);
@@ -131,7 +130,7 @@ static inline bool configure_settings_and_acquire_lock(void)
 {
     char *user = getenv("USER");
     if (!user) {
-        error("yabai: 'env USER' not set! abort..\n");
+        error("yabai-plus: 'env USER' not set! abort..\n");
     }
 
     snprintf(g_sa_socket_file, sizeof(g_sa_socket_file), SA_SOCKET_PATH_FMT, user);
@@ -165,7 +164,7 @@ static inline bool configure_settings_and_acquire_lock(void)
 
     int handle = open(g_lock_file, O_CREAT | O_WRONLY | O_CLOEXEC, 0600);
     if (handle == -1) {
-        error("yabai: could not create lock-file! abort..\n");
+        error("yabai-plus: could not create lock-file! abort..\n");
     }
 
     struct flock lockfd = {
@@ -179,9 +178,9 @@ static inline bool configure_settings_and_acquire_lock(void)
     if (fcntl(handle, F_SETLK, &lockfd) == -1) {
         lockfd.l_type = F_WRLCK;
         if (fcntl(handle, F_GETLK, &lockfd) != -1 && lockfd.l_pid > 0) {
-            warn("yabai: another instance of yabai is already running (PID %d)! abort..\n", lockfd.l_pid);
+            warn("yabai-plus: another instance of yabai is already running (PID %d)! abort..\n", lockfd.l_pid);
         } else {
-            warn("yabai: could not acquire lock-file! abort..\n");
+            warn("yabai-plus: could not acquire lock-file! abort..\n");
         }
         return false;
     }
@@ -191,7 +190,7 @@ static inline bool configure_settings_and_acquire_lock(void)
 #pragma clang diagnostic pop
 
 //
-// NOTE: once at startup and then every hour, so an upgrade without `yabai --restart-service` is noticed.
+// NOTE: once at startup and then every hour, so an upgrade without `yabai-plus --restart-service` is noticed.
 // Each new build is reported once.
 //
 static void check_for_newer_build(void)
@@ -200,8 +199,8 @@ static void check_for_newer_build(void)
 
     char *newer = service_newer_executable();
     if (newer && (!reported || !string_equals(newer, reported))) {
-        warn("yabai: '%s' is a different build than the one running, run 'yabai --restart-service' to switch to it\n", newer);
-        notify("update", "A new yabai is installed. Run yabai --restart-service to switch to it.");
+        warn("yabai-plus: '%s' is a different build than the one running, run 'yabai-plus --restart-service' to switch to it\n", newer);
+        notify("update", "A new " YABAI_NAME " is installed. Run yabai-plus --restart-service to switch to it.");
         free(reported);
         reported = newer;
     } else {
@@ -233,7 +232,7 @@ static void parse_arguments(int argc, char **argv)
 {
     if ((string_equals(argv[1], HELP_OPT_LONG)) ||
         (string_equals(argv[1], HELP_OPT_SHRT))) {
-        fprintf(stdout, "Usage: yabai [option]\n"
+        fprintf(stdout, "Usage: yabai-plus [option]\n"
                         "Options:\n"
                         "    --load-sa              Install and load the scripting-addition.\n"
                         "    --uninstall-sa         Uninstall the scripting-addition.\n"
@@ -244,19 +243,19 @@ static void parse_arguments(int argc, char **argv)
                         "    --start-service        Enable, load, and start the launchd service.\n"
                         "    --restart-service      Attempts to restart the service instance.\n"
                         "    --stop-service         Stops a running instance of the service.\n"
-                        "    --message, -m <msg>    Send message to a running instance of yabai.\n"
+                        "    --message, -m <msg>    Send message to a running instance of yabai-plus.\n"
                         "    --config, -c <config>  Use the specified configuration file.\n"
                         "    --verbose, -V          Output debug information to stdout.\n"
                         "    --version, -v          Print version to stdout and exit.\n"
                         "    --help, -h             Print options to stdout and exit.\n"
-                        "Type `man yabai` for more information, or visit: "
-                        "https://github.com/Christian-SC26/yabai/blob/v%d.%d.%d/doc/yabai.asciidoc\n", MAJOR, MINOR, PATCH);
+                        "Type `man yabai-plus` for more information, or visit: "
+                        "https://github.com/Christian-SC26/yabai-plus/blob/master/doc/yabai-plus.asciidoc\n");
         exit(EXIT_SUCCESS);
     }
 
     if ((string_equals(argv[1], VERSION_OPT_LONG)) ||
         (string_equals(argv[1], VERSION_OPT_SHRT))) {
-        fprintf(stdout, "yabai-v%d.%d.%d\n", MAJOR, MINOR, PATCH);
+        fprintf(stdout, YABAI_NAME "-v%d.%d.%d\n", MAJOR, MINOR, PATCH);
         exit(EXIT_SUCCESS);
     }
 
@@ -310,10 +309,10 @@ static void parse_arguments(int argc, char **argv)
         } else if ((string_equals(opt, CONFIG_OPT_LONG)) ||
                    (string_equals(opt, CONFIG_OPT_SHRT))) {
             char *val = i < argc - 1 ? argv[++i] : NULL;
-            if (!val) error("yabai: option '%s|%s' requires an argument!\n", CONFIG_OPT_LONG, CONFIG_OPT_SHRT);
+            if (!val) error("yabai-plus: option '%s|%s' requires an argument!\n", CONFIG_OPT_LONG, CONFIG_OPT_SHRT);
             snprintf(g_config_file, sizeof(g_config_file), "%s", val);
         } else {
-            error("yabai: '%s' is not a valid option!\n", opt);
+            error("yabai-plus: '%s' is not a valid option!\n", opt);
         }
     }
 }
@@ -326,23 +325,23 @@ int main(int argc, char **argv)
     }
 
     if (is_root()) {
-        require("yabai: running as root is not allowed! abort..\n");
+        require("yabai-plus: running as root is not allowed! abort..\n");
     }
 
     if (!ax_privilege()) {
-        require("yabai: could not access accessibility features! abort..\n");
+        require("yabai-plus: could not access accessibility features! abort..\n");
     }
 
     if (!(SLSGetSpaceManagementMode(SLSMainConnectionID()) == 1)) {
-        require("yabai: 'display has separate spaces' is disabled! abort..\n");
+        require("yabai-plus: 'display has separate spaces' is disabled! abort..\n");
     }
 
     if (!ts_init(MEGABYTES(8))) {
-        error("yabai: could not allocate temporary storage! abort..\n");
+        error("yabai-plus: could not allocate temporary storage! abort..\n");
     }
 
     if (!memory_pool_init(&g_signal_storage, KILOBYTES(256))) {
-        error("yabai: could not allocate event signal storage! abort..\n");
+        error("yabai-plus: could not allocate event signal storage! abort..\n");
     }
 
     if (!configure_settings_and_acquire_lock()) {
@@ -350,19 +349,19 @@ int main(int argc, char **argv)
     }
 
     if (!event_loop_begin(&g_event_loop)) {
-        error("yabai: could not start event loop! abort..\n");
+        error("yabai-plus: could not start event loop! abort..\n");
     }
 
     if (!workspace_event_handler_begin(&g_workspace_context)) {
-        error("yabai: could not start workspace context! abort..\n");
+        error("yabai-plus: could not start workspace context! abort..\n");
     }
 
     if (!process_manager_begin(&g_process_manager)) {
-        error("yabai: could not start process manager! abort..\n");
+        error("yabai-plus: could not start process manager! abort..\n");
     }
 
     if (!display_manager_begin(&g_display_manager)) {
-        error("yabai: could not start display manager! abort..\n");
+        error("yabai-plus: could not start display manager! abort..\n");
     }
 
     //
@@ -400,7 +399,7 @@ int main(int argc, char **argv)
     watch_accessibility_access();
 
     if (!message_loop_begin(g_socket_file)) {
-        error("yabai: could not start message loop! abort..\n");
+        error("yabai-plus: could not start message loop! abort..\n");
     }
 
     exec_config_file(g_config_file, sizeof(g_config_file));

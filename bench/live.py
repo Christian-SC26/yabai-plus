@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Live benchmark of the running yabai daemon.
+Live benchmark of the running yabai-plus daemon.
 
-It talks to the daemon over its socket the way `yabai -m` does, and reads the
+It talks to the daemon over its socket the way `yabai-plus -m` does, and reads the
 daemon's own resource counters (proc_pid_rusage, proc_pidinfo) around every
 batch, so each command gets:
 
@@ -15,7 +15,7 @@ batch, so each command gets:
 Scenarios:
   idle     the daemon left alone for --idle seconds
   read     queries and getters; nothing on screen changes (always runs)
-  cli      the same query through the `yabai -m` binary, process spawn included
+  cli      the same query through the `yabai-plus -m` binary, process spawn included
   mutate   only with --mutate: a new space with windows the benchmark owns,
            on which it swaps, warps, focuses, resizes, rotates, relayouts,
            opens and closes windows; the space is destroyed and the space
@@ -86,7 +86,7 @@ PROC_PIDTASKINFO = 4
 def daemon_counters(pid):
     ri = RUsageInfoV4()
     if libc.proc_pid_rusage(pid, RUSAGE_INFO_V4, ctypes.byref(ri)) != 0:
-        raise OSError(ctypes.get_errno(), "proc_pid_rusage failed; is yabai running?")
+        raise OSError(ctypes.get_errno(), "proc_pid_rusage failed; is yabai-plus running?")
     ti = ProcTaskInfo()
     libc.proc_pidinfo(pid, PROC_PIDTASKINFO, ctypes.c_uint64(0), ctypes.byref(ti), ctypes.sizeof(ti))
     return {
@@ -113,11 +113,11 @@ def counters_delta(a, b):
 # ---------------------------------------------------------------------------
 
 def socket_path():
-    return "/tmp/yabai_%s.socket" % os.environ["USER"]
+    return "/tmp/yabai-plus_%s.socket" % os.environ["USER"]
 
 
 def send(*args):
-    """One `yabai -m` call over the socket; returns (ok, text)."""
+    """One `yabai-plus -m` call over the socket; returns (ok, text)."""
     payload = b"".join(a.encode() + b"\0" for a in args) + b"\0"
     msg = (len(payload)).to_bytes(4, "little") + payload
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
@@ -144,9 +144,9 @@ def query(*args):
 
 
 def daemon_pid():
-    out = subprocess.run(["pgrep", "-x", "yabai"], capture_output=True, text=True).stdout.split()
+    out = subprocess.run(["pgrep", "-x", "yabai-plus"], capture_output=True, text=True).stdout.split()
     if not out:
-        sys.exit("live: yabai is not running")
+        sys.exit("live: yabai-plus is not running")
     return int(out[0])
 
 
@@ -312,15 +312,15 @@ def scenario_read(bench):
 
 
 def scenario_cli(bench):
-    yabai = shutil.which("yabai")
-    if not yabai:
-        print("\n-- cli: skipped, no yabai binary on PATH")
+    yabai-plus = shutil.which("yabai-plus")
+    if not yabai-plus:
+        print("\n-- cli: skipped, no yabai-plus binary on PATH")
         return
-    print("\n-- cli: `yabai -m` including process spawn (%s)" % yabai)
+    print("\n-- cli: `yabai-plus -m` including process spawn (%s)" % yabai-plus)
 
     def run(*args):
         def f():
-            p = subprocess.run([yabai, "-m", *args], capture_output=True)
+            p = subprocess.run([yabai-plus, "-m", *args], capture_output=True)
             return p.returncode == 0, p.stderr.decode(errors="replace").strip()
         return f
 
@@ -367,9 +367,9 @@ class BenchSpace:
                 self.wids.append(int(line.split()[1]))
             elif line.strip() == "ready":
                 break
-        # NOTE: windows of an earlier run can linger in yabai for a moment, so
+        # NOTE: windows of an earlier run can linger in yabai-plus for a moment, so
         # wait for exactly the windows this helper opened, not for a count.
-        wait_until(lambda: {w["id"] for w in self.tiled()} == set(self.wids), 5, "yabai to tile the bench windows")
+        wait_until(lambda: {w["id"] for w in self.tiled()} == set(self.wids), 5, "yabai-plus to tile the bench windows")
         return self
 
     def tiled(self):
@@ -425,7 +425,7 @@ def scenario_mutate(bench, count):
         bench.measure("window/warp", [call("window", A, "--warp", B), call("window", B, "--warp", A)])
         bench.measure("window/ratio", [call("window", A, "--ratio", "abs:0.4"), call("window", A, "--ratio", "abs:0.6")])
         # NOTE: a resize needs a fence on that edge. Probing with a resize is not
-        # reliable, since yabai finds fences by comparing float edges, so the
+        # reliable, since yabai-plus finds fences by comparing float edges, so the
         # edge is picked from where the window sits on the display.
         f = query("--windows", "--window", A)["frame"]
         d = query("--displays", "--display")["frame"]
@@ -450,8 +450,8 @@ def scenario_mutate(bench, count):
         bench.measure("space/layout", [call("space", space, "--layout", "stack"), call("space", space, "--layout", "bsp")])
 
         # NOTE: a window opened and closed by its application, timed from the
-        # request to the moment yabai tiles it and from closing it to the
-        # moment yabai lets it go: the event path rather than a command.
+        # request to the moment yabai-plus tiles it and from closing it to the
+        # moment yabai-plus lets it go: the event path rather than a command.
         def open_close():
             t0 = time.perf_counter_ns()
             wid = int(bs.helper_cmd("open")[1])
@@ -471,7 +471,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--iterations", type=int, default=300, help="calls per read benchmark (default 300)")
     ap.add_argument("--mutate-iterations", type=int, default=40, help="calls per mutating benchmark (default 40)")
-    ap.add_argument("--cli-iterations", type=int, default=50, help="calls per `yabai -m` benchmark (default 50)")
+    ap.add_argument("--cli-iterations", type=int, default=50, help="calls per `yabai-plus -m` benchmark (default 50)")
     ap.add_argument("--idle", type=float, default=5.0, help="seconds to watch the idle daemon (default 5, 0 skips)")
     ap.add_argument("--settle", type=float, default=0.3, help="seconds to let async work finish around a batch (default 0.3)")
     ap.add_argument("--mutate", action="store_true", help="also run the scenarios that move windows on a new space")
@@ -482,9 +482,9 @@ def main():
 
     wanted = lambda g: not args.filter or any(f in g for f in args.filter)
     pid = daemon_pid()
-    version = subprocess.run(["yabai", "--version"], capture_output=True, text=True).stdout.strip() if shutil.which("yabai") else "?"
+    version = subprocess.run(["yabai-plus", "--version"], capture_output=True, text=True).stdout.strip() if shutil.which("yabai-plus") else "?"
     start = daemon_counters(pid)
-    print("yabai live benchmark — pid %d, %s, %d threads, footprint %.1f MB" % (pid, version, start["threads"], start["footprint"] / 1048576))
+    print("yabai-plus live benchmark — pid %d, %s, %d threads, footprint %.1f MB" % (pid, version, start["threads"], start["footprint"] / 1048576))
 
     idle, idle_rate = (None, {})
     if args.idle > 0 and wanted("idle"):
@@ -509,7 +509,7 @@ def main():
         start["footprint"] / 1048576, end["footprint"] / 1048576, end["footprint_peak"] / 1048576, end["threads"]))
 
     if args.json:
-        meta = {"kind": "live", "yabai": version, "time": int(time.time()), "machine": platform.machine(),
+        meta = {"kind": "live", "yabai-plus": version, "time": int(time.time()), "machine": platform.machine(),
                 "os": platform.mac_ver()[0], "footprint_start_bytes": start["footprint"],
                 "footprint_end_bytes": end["footprint"], "footprint_peak_bytes": end["footprint_peak"],
                 "threads": end["threads"], "idle": idle}

@@ -1,5 +1,5 @@
 //
-// NOTE: real fullscreen, loaded into an app by `yabai --load-rfs <pid>`. A port of RealFullScreen
+// NOTE: real fullscreen, loaded into an app by `yabai-plus --load-rfs <pid>`. A port of RealFullScreen
 // (rfs): a window is stretched across the whole display, menu bar and camera notch included, on the
 // space it is on, and the app hides (or auto-hides) the menu bar and Dock while it has focus.
 //
@@ -8,7 +8,7 @@
 // behaviour. yabai talks to the payload over distributed notifications named after the pid of the
 // app, carrying a short command as the object:
 //
-//     hello                     -> the payload answers with com.asmvik.yabai.rfs.loaded
+//     hello                     -> the payload answers with RFS_LOADED
 //     configure <m> <d> <t>     -> menu bar and Dock (0 hide, 1 hover, 2 show), title bar (1 hide)
 //     configure-window <w> <t>  -> title bar of one window (1 hide, default clears it), over the configured default
 //     toggle <wid>              -> toggle real fullscreen for the window with that window number
@@ -19,8 +19,10 @@
 #import <Cocoa/Cocoa.h>
 #import <objc/runtime.h>
 
-#define RFS_CHANNEL_FORMAT @"com.asmvik.yabai.rfs.%d"
-#define RFS_LOADED         @"com.asmvik.yabai.rfs.loaded"
+#include "../names.h"
+
+#define RFS_CHANNEL_FORMAT @YABAI_BUNDLE_ID ".rfs.%d"
+#define RFS_LOADED         @YABAI_BUNDLE_ID ".rfs.loaded"
 
 enum rfs_bar_mode { RFS_BAR_HIDE = 0, RFS_BAR_HOVER = 1, RFS_BAR_SHOW = 2 };
 
