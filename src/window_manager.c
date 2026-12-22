@@ -334,8 +334,8 @@ void window_manager_remove_managed_window(struct window_manager *wm, uint32_t wi
         window->step_actual_size    = CGSizeZero;
         window->placed_size         = CGSizeZero;
         window->is_parked           = false;
+        window_manager_cancel_window_slide(window);
     }
-    window_manager_cancel_window_slide(wid);
 }
 
 void window_manager_add_managed_window(struct window_manager *wm, struct window *window, struct view *view)
@@ -797,128 +797,41 @@ void window_manager_animate_window_list(struct window_capture *window_list, int 
     }
 }
 
-static pthread_mutex_t g_window_slide_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct window_slide g_window_slides[256];
-static int g_window_slide_count;
-static bool g_window_slide_link_running;
+//
+// NOTE: the scripting-addition moves these windows frame by frame. Its last move can be reported a moment after the end.
+//
 
-static int window_manager_find_window_slide(uint32_t wid)
+#define WINDOW_SLIDE_SLACK 0.1
+
+bool window_manager_is_window_sliding(struct window *window)
 {
-    for (int i = 0; i < g_window_slide_count; ++i) {
-        if (g_window_slides[i].wid == wid) return i;
-    }
-
-    return -1;
+    return window->slide_end && read_os_timer() < window->slide_end;
 }
 
-bool window_manager_is_window_sliding(uint32_t wid)
+void window_manager_cancel_window_slide(struct window *window)
 {
-    pthread_mutex_lock(&g_window_slide_lock);
-    bool result = window_manager_find_window_slide(wid) != -1;
-    pthread_mutex_unlock(&g_window_slide_lock);
-    return result;
-}
-
-void window_manager_cancel_window_slide(uint32_t wid)
-{
-    pthread_mutex_lock(&g_window_slide_lock);
-    int index = window_manager_find_window_slide(wid);
-    if (index != -1) g_window_slides[index] = g_window_slides[--g_window_slide_count];
-    pthread_mutex_unlock(&g_window_slide_lock);
-}
-
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wunused-parameter"
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-static CVReturn window_manager_slide_windows_thread_proc(CVDisplayLinkRef link, const CVTimeStamp *now, const CVTimeStamp *output_time, CVOptionFlags flags, CVOptionFlags *flags_out, void *data)
-{
-    struct window_slide frame_list[array_count(g_window_slides)];
-    int frame_count = 0;
-
-    pthread_mutex_lock(&g_window_slide_lock);
-    double duration = g_window_manager.layout_animation_duration * g_cv_host_clock_frequency;
-    for (int i = 0; i < g_window_slide_count; ++i) {
-        struct window_slide *slide = &g_window_slides[i];
-        if (!slide->start) slide->start = now->hostTime;
-
-        double t = duration > 0.0 ? (double)(output_time->hostTime - slide->start) / duration : 1.0;
-        bool done = t >= 1.0;
-        float mt = done ? 1.0f : 1.0f - (float)((1.0 - t) * (1.0 - t) * (1.0 - t));
-
-        slide->x = done ? slide->end_x : lerp(slide->from_x, mt, slide->to_x);
-        slide->y = done ? slide->end_y : lerp(slide->from_y, mt, slide->to_y);
-        frame_list[frame_count++] = *slide;
-
-        if (done) g_window_slides[i--] = g_window_slides[--g_window_slide_count];
-    }
-
-    // NOTE: sent with the lock held, so a window whose slide is cancelled is not moved after that.
-    if (frame_count) scripting_addition_move_window_list(frame_list, frame_count);
-
-    bool stop = g_window_slide_count == 0;
-    if (stop) g_window_slide_link_running = false;
-    pthread_mutex_unlock(&g_window_slide_lock);
-
-    if (stop) {
-        CVDisplayLinkStop(link);
-        CVDisplayLinkRelease(link);
-    }
-
-    return kCVReturnSuccess;
+    if (window_manager_is_window_sliding(window)) scripting_addition_stop_window_slide(window->id);
+    window->slide_end = 0;
 }
 
 //
 // NOTE: returns false when the scripting-addition can not be reached, nothing is moved then.
 //
-bool window_manager_slide_windows(struct window_slide *window_list, int window_count)
+bool window_manager_slide_windows(uint32_t did, struct sa_window_slide *window_list, int window_count)
 {
     TIME_FUNCTION;
 
-    bool animate = g_window_manager.layout_animation_duration > 0.0f;
-    pthread_mutex_lock(&g_window_slide_lock);
+    float duration = g_window_manager.layout_animation_duration;
+    if (!scripting_addition_slide_window_list(did, duration, window_list, window_count)) return false;
 
+    uint64_t slide_end = read_os_timer() + (uint64_t)((duration + WINDOW_SLIDE_SLACK) * read_os_freq());
     for (int i = 0; i < window_count; ++i) {
-        int index = window_manager_find_window_slide(window_list[i].wid);
-        if (index != -1) {
-            window_list[i].from_x = g_window_slides[index].x;
-            window_list[i].from_y = g_window_slides[index].y;
-        }
-
-        // NOTE: a window that jumps must not be moved again by a slide it was in the middle of.
-        bool slides = animate && !window_list[i].is_jump;
-        if (!slides && index != -1) g_window_slides[index] = g_window_slides[--g_window_slide_count];
-
-        window_list[i].x = slides ? window_list[i].from_x : window_list[i].end_x;
-        window_list[i].y = slides ? window_list[i].from_y : window_list[i].end_y;
+        struct window *window = window_manager_find_window(&g_window_manager, window_list[i].wid);
+        if (window) window->slide_end = duration > 0.0f && !window_list[i].is_jump ? slide_end : 0;
     }
 
-    bool result = scripting_addition_move_window_list(window_list, window_count);
-    if (result && animate) {
-        for (int i = 0; i < window_count; ++i) {
-            if (window_list[i].is_jump) continue;
-
-            int index = window_manager_find_window_slide(window_list[i].wid);
-            if (index == -1 && g_window_slide_count == array_count(g_window_slides)) continue;
-            g_window_slides[index != -1 ? index : g_window_slide_count++] = window_list[i];
-        }
-
-        if (!g_window_slide_link_running) {
-            CVDisplayLinkRef link;
-            if (CVDisplayLinkCreateWithActiveCGDisplays(&link) == kCVReturnSuccess) {
-                g_window_slide_link_running = true;
-                CVDisplayLinkSetOutputCallback(link, window_manager_slide_windows_thread_proc, NULL);
-                CVDisplayLinkStart(link);
-            } else {
-                g_window_slide_count = 0;
-                result = false;
-            }
-        }
-    }
-
-    pthread_mutex_unlock(&g_window_slide_lock);
-    return result;
+    return true;
 }
-#pragma clang diagnostic pop
 
 void window_manager_animate_window(struct window_capture capture)
 {

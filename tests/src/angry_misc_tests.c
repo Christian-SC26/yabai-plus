@@ -661,3 +661,37 @@ ANGRY_TEST(skipsRunningExecutableOnPath)
     rmdir("/tmp/yabai-plus_test_path_d");
     ANGRY_ASSERT(newer == NULL, "expected the running executable on PATH to be skipped");
 }
+
+ANGRY_TEST(stopsSpringAtItsTarget)
+{
+    struct spring spring = {0};
+    spring_start(&spring, 100.0, 900.0);
+    spring_advance(&spring, 0.299, 0.3);
+    double before_end = spring.x;
+    spring_advance(&spring, 0.3, 0.3);
+    ANGRY_ASSERT_ALL("expected the spring to be next to its target before the duration is over, and at rest on it after",
+                     fabs(before_end - 900.0) < 1.0, spring.x == 900.0, spring.velocity == 0.0);
+}
+
+ANGRY_TEST(keepsSpeedOfSpringThatGetsAnotherTarget)
+{
+    struct spring spring = {0};
+    spring_start(&spring, 0.0, 800.0);
+    spring_advance(&spring, 0.05, 0.3);
+    double x = spring.x, velocity = spring.velocity;
+    spring_start(&spring, spring.x, 0.0);
+    spring_advance(&spring, 0.0, 0.3);
+    ANGRY_ASSERT_ALL("expected a spring that turns around to start from where it is, at the speed it has",
+                     velocity > 0.0, fabs(spring.x - x) < 0.001, fabs(spring.velocity - velocity) < 0.001);
+}
+
+ANGRY_TEST(reportsWindowAsSlidingUntilItsEnd)
+{
+    struct window moving = { .slide_end = read_os_timer() + read_os_freq() };
+    struct window done   = { .slide_end = read_os_timer() - 1 };
+    struct window still  = { .slide_end = 0 };
+    ANGRY_ASSERT_ALL("expected only a window whose slide has not ended to be sliding",
+                     window_manager_is_window_sliding(&moving),
+                     !window_manager_is_window_sliding(&done),
+                     !window_manager_is_window_sliding(&still));
+}

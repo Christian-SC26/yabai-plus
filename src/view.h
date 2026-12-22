@@ -54,23 +54,6 @@ struct window_capture
     float x, y, w, h;
 };
 
-//
-// NOTE: scroll and accordion. x, y is where the window is, and goes from (from_x, from_y) to (to_x, to_y).
-// It is then placed at (end_x, end_y), which only differs for a column that is parked once it is out of view.
-//
-
-struct window_slide
-{
-    bool is_jump; // goes to its place without sliding
-    uint32_t wid;
-    float x, y;
-    float from_x, from_y;
-    float to_x, to_y;
-    float end_x, end_y;
-    float w, h;
-    uint64_t start;
-};
-
 struct window_proxy
 {
     uint32_t id;

@@ -778,6 +778,7 @@ static void tests_isolate_scripting_addition(void)
 #include "area.c"
 #include "structures.c"
 #include "angry_tests.c"
+#include "../../src/osax/spring.h"
 #include "angry_misc_tests.c"
 #include "angry_rule_tests.c"
 #include "angry_event_serialize_tests.c"
@@ -931,6 +932,9 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(readsWhichExecutableServiceFileRuns)                        \
     ANGRY_ENTRY(movesServiceToStableExecutableCopyOnRestart)                \
     ANGRY_ENTRY(keepsIconAttributesInStableExecutableCopy)                 \
+    ANGRY_ENTRY(stopsSpringAtItsTarget)                                    \
+    ANGRY_ENTRY(keepsSpeedOfSpringThatGetsAnotherTarget)                   \
+    ANGRY_ENTRY(reportsWindowAsSlidingUntilItsEnd)                         \
     ANGRY_ENTRY(findsNewerBuildOnPath)                                      \
     ANGRY_ENTRY(ignoresSameBuildOnPath)                                     \
     ANGRY_ENTRY(skipsRunningExecutableOnPath)                               \

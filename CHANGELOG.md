@@ -7,9 +7,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 ### Changed
 - **Names**: the command is `yabai-plus`, the config is `~/.config/yabai-plus/yabairc`, the service is `com.christian-sc26.yabai-plus` and the scripting addition is `yabai-plus.osax`. Sockets, logs and layouts follow, so yabai+ no longer touches anything of an installed yabai. `~/.yabairc` is not read any more
+- **One animator for sliding windows and spaces**: the `scroll` and `accordion` layouts and `space_animation_duration` are animated on one thread of the scripting addition that follows the refresh of the display they are on. Before, the slide between spaces ran on a timer and showed about 96 of 120 frames per second, and every step of a window was a message from the daemon to the Dock. Windows now move like spaces do: when the target changes during a slide, they go on at the speed they have. The version of the scripting addition changes to 3.1.0
 
 ### Removed
-- **Support for macOS 11 to 26 and for Intel Macs**: yabai+ needs macOS 27 on Apple Silicon. The version of the scripting addition changes to 3.0.0
+- **Support for macOS 11 to 26 and for Intel Macs**: yabai+ needs macOS 27 on Apple Silicon. The scripting addition no longer has code for them
 
 ### Added
 - **`space_animation_duration`**: slides from one space to the next when yabai focuses a space, like the swipe of macOS, for as many seconds as given (0.0, the default, turns it off). The spaces themselves move, so windows keep their shadows and Screen Recording access is not needed. Focus changes at the start of the slide, and focusing another space during it goes on from there. This needs the scripting addition, whose version changes to 2.1.47

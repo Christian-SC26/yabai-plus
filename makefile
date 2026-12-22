@@ -28,8 +28,8 @@ tsan: clean-build $(BINS)
 install: BUILD_FLAGS=-std=c11 -Wall -Wextra -DNDEBUG -O3 -fvisibility=hidden -mmacosx-version-min=27.0 -fno-objc-arc -arch arm64 -sectcreate __TEXT __info_plist $(INFO_PLIST)
 install: clean-build $(BINS) icon
 
-$(OSAX_SRC): $(OSAX_PATH)/loader.m $(OSAX_PATH)/payload.m $(OSAX_PATH)/arm64_payload.m $(OSAX_PATH)/rfs_payload.m $(OSAX_PATH)/common.h ./src/names.h
-	xcrun clang $(OSAX_PATH)/payload.m -shared -fPIC -O3 -mmacosx-version-min=27.0 -arch arm64e -o $(OSAX_PATH)/payload $(FRAMEWORK_PATH) -framework SkyLight -framework Foundation -framework Carbon
+$(OSAX_SRC): $(OSAX_PATH)/loader.m $(OSAX_PATH)/payload.m $(OSAX_PATH)/arm64_payload.m $(OSAX_PATH)/rfs_payload.m $(OSAX_PATH)/animator.m $(OSAX_PATH)/spring.h $(OSAX_PATH)/common.h ./src/names.h
+	xcrun clang $(OSAX_PATH)/payload.m -shared -fPIC -O3 -mmacosx-version-min=27.0 -arch arm64e -o $(OSAX_PATH)/payload $(FRAMEWORK_PATH) -framework SkyLight -framework Foundation -framework QuartzCore -framework Carbon
 	xcrun clang $(OSAX_PATH)/loader.m -O3 -mmacosx-version-min=27.0 -arch arm64e -o $(OSAX_PATH)/loader -framework Cocoa
 	# Apple Silicon Macs that run the arm64e.x1 slice of Dock.app (e.g. M6 on macOS 27) map the shared cache
 	# at a different slide than arm64e processes. The loader resolves libsystem addresses in its own process,

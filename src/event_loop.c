@@ -1412,7 +1412,7 @@ static EVENT_HANDLER(WINDOW_MOVED)
     }
 
     // NOTE: scroll and accordion move windows step by step; where they end up is already known.
-    if (window_manager_is_window_sliding(window->id)) return;
+    if (window_manager_is_window_sliding(window)) return;
 
     CGPoint new_origin = window_ax_origin(window);
     if (CGPointEqualToPoint(new_origin, window->frame.origin)) {

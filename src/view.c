@@ -1698,7 +1698,7 @@ static bool window_is_on_other_display(CGRect frame, uint32_t did)
 //
 static void view_flush_linear(struct view *view)
 {
-    struct window_slide *slide_list = NULL;
+    struct sa_window_slide *slide_list = NULL;
     uint32_t view_did = view->sid ? space_display_id(view->sid) : 0;
 
     //
@@ -1748,16 +1748,14 @@ static void view_flush_linear(struct view *view)
             }
         }
 
-        struct window_slide slide = {
+        struct sa_window_slide slide = {
             .wid    = window->id,
             .from_x = window->is_parked ? window->parked_x : frame.origin.x,
             .from_y = frame.origin.y,
             .to_x   = node->is_parked ? node->area.x : area.x,
             .to_y   = area.y,
             .end_x  = area.x,
-            .end_y  = area.y,
-            .w      = area.w,
-            .h      = area.h
+            .end_y  = area.y
         };
 
         if (is_other_display) {
@@ -1775,10 +1773,10 @@ static void view_flush_linear(struct view *view)
         window->frame.origin = CGPointMake(area.x, area.y);
     }
 
-    if (slide_list && !window_manager_slide_windows(slide_list, ts_buf_len(slide_list))) {
+    if (slide_list && !window_manager_slide_windows(view_did ? view_did : CGMainDisplayID(), slide_list, ts_buf_len(slide_list))) {
         for (int i = 0; i < ts_buf_len(slide_list); ++i) {
             struct window *window = window_manager_find_window(&g_window_manager, slide_list[i].wid);
-            window_manager_set_window_frame(window, slide_list[i].end_x, slide_list[i].end_y, slide_list[i].w, slide_list[i].h);
+            if (window) window_manager_set_window_frame(window, slide_list[i].end_x, slide_list[i].end_y, window->placed_size.width, window->placed_size.height);
         }
     }
 }
