@@ -86,6 +86,19 @@ static char *window_property_str[] =
 #undef WINDOW_PROPERTY_ENTRY
 };
 
+//
+// NOTE: scroll and accordion. The place a window has, or had last, in the layout of a space. A window that is added to that
+// space goes back there: after a restart (layout_store_apply_place), or when it was minimized, floating or the space had
+// another layout. The rank only tells the order of the windows on the space.
+//
+struct window_place
+{
+    uint64_t sid; // 0 = none
+    double rank;
+    uint32_t column_id;
+    float column_height;
+};
+
 struct window
 {
     struct application *application;
@@ -112,6 +125,7 @@ struct window
     bool is_zoom_peek;
     uint32_t column_id;  // scroll: windows next to each other with the same id are one column, 0 = a column of its own
     float column_height; // scroll: weight of the height within the column, 0 = equal
+    struct window_place place;
     CFStringRef role;
     CFStringRef subrole;
     CFStringRef title;

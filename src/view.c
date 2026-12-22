@@ -1130,6 +1130,16 @@ static void window_node_set_column_place(struct window_node *node, uint32_t colu
     }
 }
 
+// NOTE: it was taken out of its column on purpose, so it does not go back there later.
+static void window_node_forget_column(struct window_node *node)
+{
+    window_node_set_column_place(node, 0, 0.0f);
+    for (int i = 0; i < node->window_count; ++i) {
+        struct window *window = window_manager_find_window(&g_window_manager, node->window_list[i]);
+        if (window) window->place.column_id = 0;
+    }
+}
+
 static void window_copy_column(struct window *src, struct window *dst)
 {
     if (!src || !dst || src == dst) return;
@@ -1173,7 +1183,7 @@ static bool window_node_column_is_zoomed(struct window_node *node)
 
 //
 // NOTE: windows that were in one column and got apart, or whose others are gone, must not become one again when they
-// happen to be next to each other later.
+// happen to be next to each other later. Their place still has the column, for when the others come back.
 //
 static void view_scroll_forget_split_columns(struct view *view)
 {
@@ -2116,17 +2126,22 @@ static void view_linear_move_node(struct view *view, uint32_t window_id, uint32_
     }
 }
 
+static uint32_t g_last_column_id;
+
+void view_scroll_reserve_column_id(uint32_t column_id)
+{
+    g_last_column_id = max(g_last_column_id, column_id);
+}
+
 void view_scroll_join_column(struct view *view, uint32_t window_id, uint32_t other_id, bool before)
 {
-    static uint32_t last_column_id;
-
     struct window_node *node  = view_find_window_node(view, window_id);
     struct window_node *other = view_find_window_node(view, other_id);
     if (!node || !other || node == other) return;
 
     if (!view_scroll_nodes_share_column(node, other)) {
         uint32_t column_id = window_node_column_id(other);
-        if (!column_id) column_id = ++last_column_id;
+        if (!column_id) column_id = ++g_last_column_id;
 
         // NOTE: the column keeps its width, and its windows share the height equally again.
         node->zoom = NULL;
@@ -2151,7 +2166,7 @@ void view_scroll_leave_column(struct view *view, uint32_t window_id, uint32_t ot
 
     struct window_node *edge = before ? window_node_column_first(other) : window_node_column_last(other);
     uint32_t edge_id = edge->window_order[0];
-    window_node_set_column_place(node, 0, 0.0f);
+    window_node_forget_column(node);
     view_linear_move_node(view, window_id, edge_id, before);
 }
 
@@ -2204,8 +2219,10 @@ void view_scroll_swap_places(struct window_node *a_node, struct window_node *b_n
     }
 
     window_node_swap_window_list(a_node, b_node);
-    window_node_set_column_place(a_node, a_id, a_height);
-    window_node_set_column_place(b_node, b_id, b_height);
+    if (a_id) window_node_set_column_place(a_node, a_id, a_height);
+    else      window_node_forget_column(a_node);
+    if (b_id) window_node_set_column_place(b_node, b_id, b_height);
+    else      window_node_forget_column(b_node);
 }
 
 void view_scroll_reset_columns(struct view *view)
@@ -2256,6 +2273,164 @@ static float accordion_window_y(struct view *view, struct accordion_shape shape,
 {
     float down = clampf_range(index - offset / shape.travel, 0.0f, 1.0f);
     return view->root->area.y + index * shape.ribbon + (index ? roundf(down * shape.travel) : 0.0f);
+}
+
+//
+// NOTE: the places of windows (struct window_place). The windows of a leaf have the same one.
+//
+#define PLACE_MIN_DISTANCE 0.000001
+
+static double window_node_rank(struct view *view, struct window_node *node)
+{
+    for (int i = 0; i < node->window_count; ++i) {
+        struct window *window = window_manager_find_window(&g_window_manager, node->window_list[i]);
+        if (window && window->place.sid && window->place.sid == view->sid) return window->place.rank;
+    }
+
+    return NAN;
+}
+
+static uint32_t window_node_remembered_column(struct view *view, struct window_node *node)
+{
+    for (int i = 0; i < node->window_count; ++i) {
+        struct window *window = window_manager_find_window(&g_window_manager, node->window_list[i]);
+        if (window && window->place.sid && window->place.sid == view->sid && window->place.column_id) return window->place.column_id;
+    }
+
+    return 0;
+}
+
+//
+// NOTE: as many windows as possible keep their rank, so that one that is not there right now still belongs between the same
+// ones. Those that are not in the order of their ranks were moved, and get a new one in between, like windows that have none.
+//
+static void view_find_ranks(double *rank, int count)
+{
+    int best = -1;
+    bool is_exhausted = false;
+    int *length = malloc(sizeof(int) * count);
+    int *prev   = malloc(sizeof(int) * count);
+
+    for (int i = 0; i < count; ++i) {
+        length[i] = isnan(rank[i]) ? 0 : 1;
+        prev[i]   = -1;
+        for (int j = 0; j < i && length[i]; ++j) {
+            if (!length[j] || rank[i] - rank[j] < PLACE_MIN_DISTANCE || length[j] < length[i]) continue;
+            length[i] = length[j] + 1;
+            prev[i]   = j;
+        }
+        if (length[i] && (best == -1 || length[i] > length[best])) best = i;
+    }
+
+    for (int i = count - 1; i >= 0; --i) {
+        if (i == best) best = prev[i];
+        else           rank[i] = NAN;
+    }
+    free(length);
+    free(prev);
+
+    for (int i = 0; i < count; ++i) {
+        if (!isnan(rank[i])) continue;
+
+        int end = i;
+        while (end < count && isnan(rank[end])) ++end;
+
+        double low  = i ? rank[i - 1] : end < count ? rank[end] - (end - i) - 1 : 0;
+        double step = i && end < count ? (rank[end] - low) / (end - i + 1) : 1;
+        for (int j = i; j < end; ++j) rank[j] = low + step * (j - i + 1);
+        i = end;
+    }
+
+    for (int i = 1; i < count; ++i) is_exhausted |= !(rank[i] - rank[i - 1] >= PLACE_MIN_DISTANCE);
+    for (int i = 0; i < count && is_exhausted; ++i) rank[i] = i + 1;
+}
+
+static void view_remember_places(struct view *view)
+{
+    int count = view_linear_leaf_state(view, 0, NULL);
+    if (!view->sid || !count) return;
+
+    int index = 0;
+    double *rank = malloc(sizeof(double) * count);
+    for (struct window_node *node = window_node_find_first_leaf(view->root); node; node = window_node_find_next_leaf(node)) {
+        if (window_node_is_occupied(node)) rank[index++] = window_node_rank(view, node);
+    }
+    view_find_ranks(rank, count);
+
+    index = 0;
+    for (struct window_node *node = window_node_find_first_leaf(view->root); node; node = window_node_find_next_leaf(node)) {
+        if (!window_node_is_occupied(node)) continue;
+
+        uint32_t column_id = view->layout == VIEW_SCROLL ? window_node_column_id(node) : 0;
+        for (int i = 0; i < node->window_count; ++i) {
+            struct window *window = window_manager_find_window(&g_window_manager, node->window_list[i]);
+            if (!window) continue;
+
+            if (window->place.sid != view->sid) window->place = (struct window_place) { .sid = view->sid };
+            window->place.rank = rank[index];
+            if (column_id) {
+                window->place.column_id     = column_id;
+                window->place.column_height = window_node_column_height(node);
+            }
+        }
+        ++index;
+    }
+
+    free(rank);
+    layout_store_schedule_places();
+}
+
+//
+// NOTE: a window that comes back into the column it was in, which may have become one of a single window since.
+//
+static bool view_scroll_rejoin_column(struct view *view, struct window_node *other, struct window *window)
+{
+    if (view->layout != VIEW_SCROLL || !other || !window->place.column_id) return false;
+    if (window_node_remembered_column(view, other) != window->place.column_id) return false;
+
+    if (!window_node_column_id(other)) {
+        for (int i = 0; i < other->window_count; ++i) {
+            struct window *member = window_manager_find_window(&g_window_manager, other->window_list[i]);
+            if (!member) continue;
+            member->column_id     = window->place.column_id;
+            member->column_height = member->place.column_height;
+        }
+    }
+
+    window->column_id     = window_node_column_id(other);
+    window->column_height = window->place.column_height;
+    return true;
+}
+
+bool view_remembers_window(struct view *view, struct window *window)
+{
+    return view_is_linear_layout(view) && view->sid && window->place.sid == view->sid;
+}
+
+static struct window_node *view_add_window_at_its_place(struct view *view, struct window *window)
+{
+    if (!view_remembers_window(view, window)) return NULL;
+
+    struct window_node *prev = NULL;
+    struct window_node *next = window_node_find_first_leaf(view->root);
+    for (; next; prev = next, next = window_node_find_next_leaf(next)) {
+        double rank = window_node_rank(view, next);
+        if (isnan(rank)) return NULL;
+        if (rank > window->place.rank) break;
+    }
+
+    window->column_id     = 0;
+    window->column_height = 0.0f;
+    if (!view_scroll_rejoin_column(view, prev, window)) view_scroll_rejoin_column(view, next, window);
+
+    // NOTE: not in the middle of the windows of another column.
+    if (view->layout == VIEW_SCROLL && !window->column_id && next) next = window_node_column_first(next);
+
+    uint32_t other_id = next ? next->window_order[0] : prev->window_order[0];
+    window_node_split(view, window_node_find_last_leaf(view->root), window);
+    view_linear_move_node(view, window->id, other_id, next != NULL);
+    view_update(view);
+    return view_find_window_node(view, window->id);
 }
 
 static struct window_node *view_linear_node_at(struct view *view, int index)
@@ -2455,6 +2630,7 @@ void window_node_update(struct view *view, struct window_node *node)
     if (view_is_linear_layout(view)) {
         if (view->layout == VIEW_SCROLL) view_layout_scroll(view);
         else view_layout_accordion(view);
+        view_remember_places(view);
         return;
     }
     window_node_update_tree(view, window_node_layout_root(node));
@@ -3427,6 +3603,11 @@ struct window_node *view_add_window_node_with_insertion_point(struct view *view,
     } else if (view->layout == VIEW_BSP || view_is_linear_layout(view)) {
         uint32_t prev_insertion_point = 0;
         struct window_node *leaf = NULL;
+
+        if (!insertion_point && !view->insertion_point) {
+            leaf = view_add_window_at_its_place(view, window);
+            if (leaf) return leaf;
+        }
 
         if (insertion_point) {
             prev_insertion_point = view->insertion_point;

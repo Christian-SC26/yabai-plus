@@ -386,6 +386,7 @@ int main(int argc, char **argv)
 
     window_manager_init(&g_window_manager);
     space_manager_begin(&g_space_manager);
+    layout_store_load_places();
     window_manager_begin(&g_space_manager, &g_window_manager);
     window_manager_report_untracked_windows(&g_window_manager, NULL, "startup");
 

@@ -1767,6 +1767,7 @@ struct window *window_manager_create_and_add_window(struct space_manager *sm, st
     }
 
     window_manager_add_window(wm, window);
+    layout_store_apply_place(window);
 
     window_manager_configure_window(sm, wm, window, window_title, window_role, window_subrole, one_shot_rules);
     return window;

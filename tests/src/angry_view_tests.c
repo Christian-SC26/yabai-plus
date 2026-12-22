@@ -1800,3 +1800,125 @@ ANGRY_TEST(drawsStackIndicatorIconsForFocusedAndUnfocusedWindows) {
                      top_is_red,
                      bot_is_grey);
 }
+
+//
+// NOTE: the places of windows. Five windows that the view knows, so their columns count. The letters name the windows in the
+// order of the row, with the windows of a column in brackets.
+//
+#define ANGRY_ROW_SID 0x7E573100ULL
+
+struct angry_row
+{
+    struct application app;
+    struct window windows[5];
+    struct view *view;
+    char text[64];
+};
+
+static void angry_row_begin(struct angry_row *row)
+{
+    *row = (struct angry_row) { .app = { .pid = 4400, .name = "row_app" }, .view = view_create(ANGRY_ROW_SID) };
+    row->view->layout = VIEW_SCROLL;
+    row->view->sid = ANGRY_ROW_SID;
+    for (int i = 0; i < 5; ++i) {
+        row->windows[i] = (struct window) { .id = 8200 + i, .application = &row->app };
+        window_manager_add_window(&g_window_manager, &row->windows[i]);
+    }
+}
+
+static void angry_row_add(struct angry_row *row, const char *letters)
+{
+    for (; *letters; ++letters) view_add_window_node(row->view, &row->windows[*letters - 'A']);
+}
+
+static const char *angry_row_text(struct angry_row *row)
+{
+    char *text = row->text;
+    for (struct window_node *node = window_node_find_first_leaf(row->view->root); node; node = window_node_find_next_leaf(node)) {
+        if (!window_node_is_occupied(node)) continue;
+        bool is_shared = window_node_column_first(node) != window_node_column_last(node);
+        if (is_shared && node == window_node_column_first(node)) *text++ = '[';
+        *text++ = 'A' + (node->window_list[0] - 8200);
+        if (is_shared && node == window_node_column_last(node)) *text++ = ']';
+    }
+    *text = 0;
+    return row->text;
+}
+
+static void angry_row_end(struct angry_row *row)
+{
+    for (int i = 0; i < 5; ++i) window_manager_remove_window(&g_window_manager, row->windows[i].id);
+    view_destroy(row->view);
+}
+
+ANGRY_TEST(putsScrollWindowsBackInTheirPlacesWhateverOrderTheyComeIn)
+{
+    struct angry_row row;
+    angry_row_begin(&row);
+    angry_row_add(&row, "ABCDE");
+    for (int i = 1; i < 5; ++i) view_linear_move_node(row.view, 8200 + i, 8200 + i - 1, false);
+    view_scroll_join_column(row.view, 8201, 8200, false);
+    view_scroll_join_column(row.view, 8204, 8203, false);
+    view_update(row.view);
+    bool is_set_up = strcmp(angry_row_text(&row), "[AB]C[DE]") == 0;
+
+    view_clear(row.view);
+    angry_row_add(&row, "EBDCA");
+    bool is_back = strcmp(angry_row_text(&row), "[AB]C[DE]") == 0;
+
+    angry_row_end(&row);
+    ANGRY_ASSERT_ALL("windows that are added to a space again must go back to their order and columns", is_set_up, is_back);
+}
+
+ANGRY_TEST(keepsThePlaceOfAWindowThatIsAwayWhileOthersMove)
+{
+    struct angry_row row;
+    angry_row_begin(&row);
+    angry_row_add(&row, "ABCD");
+    for (int i = 1; i < 4; ++i) view_linear_move_node(row.view, 8200 + i, 8200 + i - 1, false);
+    view_scroll_join_column(row.view, 8202, 8201, false);
+    view_update(row.view);
+
+    view_remove_window_node(row.view, &row.windows[1]);
+    view_update(row.view);
+    angry_row_add(&row, "E");
+    view_linear_move_node(row.view, 8204, 8203, false);
+    view_update(row.view);
+    bool is_alone = strcmp(angry_row_text(&row), "ACDE") == 0;
+
+    angry_row_add(&row, "B");
+    bool is_back = strcmp(angry_row_text(&row), "A[BC]DE") == 0;
+
+    angry_row_end(&row);
+    ANGRY_ASSERT_ALL("a window that comes back must go into the column it was in, and a new one must not take its place", is_alone, is_back);
+}
+
+ANGRY_TEST(doesNotPutAWindowBackInAColumnItWasTakenOutOf)
+{
+    struct angry_row row;
+    angry_row_begin(&row);
+    angry_row_add(&row, "ABC");
+    for (int i = 1; i < 3; ++i) view_linear_move_node(row.view, 8200 + i, 8200 + i - 1, false);
+    view_scroll_join_column(row.view, 8201, 8200, false);
+    view_update(row.view);
+    view_scroll_toggle_column(row.view, 8201);
+    view_update(row.view);
+
+    view_clear(row.view);
+    angry_row_add(&row, "CBA");
+    bool is_apart = strcmp(angry_row_text(&row), "ABC") == 0;
+
+    angry_row_end(&row);
+    ANGRY_ASSERT(is_apart, "a window that was taken out of its column must not be put back into it");
+}
+
+ANGRY_TEST(findsRanksForNewWindowsBetweenKnownOnes)
+{
+    double rank[] = { NAN, 1, 8, 3, NAN, 4, NAN };
+    view_find_ranks(rank, 7);
+    double same[] = { 3, 3, NAN };
+    view_find_ranks(same, 3);
+    ANGRY_ASSERT_ALL("only windows that were moved or are new must get another rank, between those beside them",
+                     memcmp(rank, (double[]) { 0, 1, 2, 3, 3.5, 4, 5 }, sizeof(rank)) == 0,
+                     memcmp(same, (double[]) { 3, 4, 5 }, sizeof(same)) == 0);
+}

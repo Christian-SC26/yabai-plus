@@ -1708,6 +1708,7 @@ static EVENT_HANDLER(WINDOW_DEMINIMIZED)
             !window_manager_find_managed_window(&g_window_manager, window)) {
             struct window *last_window = window_manager_find_window(&g_window_manager, g_window_manager.last_window_id);
             uint32_t insertion_point = last_window && last_window->application->pid != window->application->pid ? last_window->id : 0;
+            if (view_remembers_window(space_manager_find_view(&g_space_manager, sid), window)) insertion_point = 0;
             struct view *view = space_manager_tile_window_on_space_with_insertion_point(&g_space_manager, window, sid, insertion_point);
             window_manager_add_managed_window(&g_window_manager, window, view);
         }
@@ -2729,6 +2730,11 @@ static EVENT_HANDLER(MISSION_CONTROL_ENTER)
     });
 
     event_signal_push(SIGNAL_MISSION_CONTROL_ENTER, (void*)(uintptr_t)g_mission_control_mode);
+}
+
+static EVENT_HANDLER(WINDOW_PLACES_CHANGED)
+{
+    layout_store_save_places();
 }
 
 static EVENT_HANDLER(WINDOW_SIZE_LEARNED)

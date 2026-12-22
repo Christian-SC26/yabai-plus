@@ -141,3 +141,34 @@ ANGRY_TEST(restoresSessionStateFromFileHandlingMissingFile) {
                      !res,
                      strstr(err, "not found"));
 }
+
+ANGRY_TEST(readsPlacesOfWindowsBackForTheSameWindowsOnly) {
+    NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"yabai-plus_places_test.json"];
+    struct application app = { .pid = getpid(), .name = "places_app" };
+    struct window saved = { .id = 8301, .application = &app, .column_width = 0.7f, .place = { 0x7E573101ULL, 2.5, 41, 300.0f } };
+
+    layout_store_read_places(path);
+    window_manager_add_window(&g_window_manager, &saved);
+    layout_store_save_places();
+    window_manager_remove_window(&g_window_manager, saved.id);
+
+    struct application other_app = { .pid = getpid() + 1 };
+    struct window same  = { .id = 8301, .application = &app };
+    struct window other = { .id = 8301, .application = &other_app };
+    layout_store_read_places(path);
+    layout_store_apply_place(&same);
+    layout_store_read_places(path);
+    layout_store_apply_place(&other);
+
+    [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+    [g_places_path release];
+    g_places_path = nil;
+
+    ANGRY_ASSERT_ALL("the place of a window must be read back for that window, and not for one of another process with its id",
+                     same.place.sid == 0x7E573101ULL,
+                     same.place.rank == 2.5,
+                     same.place.column_id == 41,
+                     same.place.column_height == 300.0f,
+                     same.column_width == 0.7f,
+                     other.place.sid == 0);
+}

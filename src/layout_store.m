@@ -733,3 +733,182 @@ bool layout_store_restore_session(const char *name_or_path, char *out_path, size
         return true;
     }
 }
+
+struct window_record
+{
+    uint32_t wid;
+    pid_t pid;
+    struct window_place place;
+    float column_width;
+    float column_width_before_zoom;
+    bool is_zoom_peek;
+};
+
+// NOTE: windows from the file that were not found yet. An application can be slow to tell about its windows.
+static struct window_record *g_window_records;
+static NSData *g_saved_places;
+static NSString *g_places_path;
+static bool g_places_are_scheduled;
+
+static NSString *layout_store_boot_id(void)
+{
+    char id[64] = {0};
+    size_t size = sizeof(id) - 1;
+    sysctlbyname("kern.bootsessionuuid", id, &size, NULL, 0);
+    return [NSString stringWithUTF8String:id];
+}
+
+static pid_t layout_store_window_pid(uint32_t wid)
+{
+    int connection = 0;
+    pid_t pid = 0;
+    if (SLSGetWindowOwner(g_connection, wid, &connection) == kCGErrorSuccess && connection) SLSConnectionGetPID(connection, &pid);
+    return pid;
+}
+
+static float layout_store_float(NSDictionary *dict, NSString *key, float max_value)
+{
+    float value = [layout_store_number(dict[key]) floatValue];
+    return isfinite(value) && value > 0.0f ? min(value, max_value) : 0.0f;
+}
+
+static NSDictionary *layout_store_serialize_record(struct window_record *record)
+{
+    return @{
+        @"id":                       @(record->wid),
+        @"pid":                      @(record->pid),
+        @"space":                    @(record->place.sid),
+        @"rank":                     @(record->place.rank),
+        @"column":                   @(record->place.column_id),
+        @"column_height":            @(record->place.column_height),
+        @"column_width":             @(record->column_width),
+        @"column_width_before_zoom": @(record->column_width_before_zoom),
+        @"zoom_peek":                @(record->is_zoom_peek)
+    };
+}
+
+static struct window_record layout_store_parse_record(NSDictionary *dict)
+{
+    struct window_record record = {
+        .wid                      = [layout_store_number(dict[@"id"]) intValue],
+        .pid                      = [layout_store_number(dict[@"pid"]) intValue],
+        .place.sid                = [layout_store_number(dict[@"space"]) longLongValue],
+        .place.rank               = [layout_store_number(dict[@"rank"]) doubleValue],
+        .place.column_id          = [layout_store_number(dict[@"column"]) intValue],
+        .place.column_height      = layout_store_float(dict, @"column_height", 100000.0f),
+        .column_width             = layout_store_float(dict, @"column_width", 1.0f),
+        .column_width_before_zoom = layout_store_float(dict, @"column_width_before_zoom", 1.0f),
+        .is_zoom_peek             = [layout_store_number(dict[@"zoom_peek"]) boolValue]
+    };
+    if (!isfinite(record.place.rank)) record.place.rank = 0;
+    return record;
+}
+
+static struct window_record layout_store_record_from_window(struct window *window)
+{
+    return (struct window_record) {
+        .wid                      = window->id,
+        .pid                      = window->application ? window->application->pid : 0,
+        .place                    = window->place,
+        .column_width             = window->column_width,
+        .column_width_before_zoom = window->column_width_before_zoom,
+        .is_zoom_peek             = window->is_zoom_peek
+    };
+}
+
+static void layout_store_read_places(NSString *path)
+{
+    @autoreleasepool {
+        [g_places_path release];
+        [g_saved_places release];
+        g_places_path  = [path copy];
+        g_saved_places = nil;
+        buf_free(g_window_records);
+        g_window_records = NULL;
+
+        NSData *data = [NSData dataWithContentsOfFile:path];
+        NSDictionary *root_dict = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        if (![root_dict isKindOfClass:[NSDictionary class]]) return;
+        if (![layout_store_string(root_dict[@"boot"]) isEqualToString:layout_store_boot_id()]) return;
+        if (![root_dict[@"windows"] isKindOfClass:[NSArray class]]) return;
+
+        for (NSDictionary *dict in root_dict[@"windows"]) {
+            if (![dict isKindOfClass:[NSDictionary class]]) continue;
+
+            struct window_record record = layout_store_parse_record(dict);
+            if (!record.wid || !record.place.sid) continue;
+
+            view_scroll_reserve_column_id(record.place.column_id);
+            buf_push(g_window_records, record);
+        }
+    }
+}
+
+void layout_store_load_places(void)
+{
+    @autoreleasepool {
+        layout_store_read_places([NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/" YABAI_NAME "/places.json"]);
+    }
+}
+
+void layout_store_apply_place(struct window *window)
+{
+    for (int i = 0; i < buf_len(g_window_records); ++i) {
+        struct window_record record = g_window_records[i];
+        if (record.wid != window->id) continue;
+
+        buf_del(g_window_records, i);
+        if (record.pid != window->application->pid) return;
+
+        window->place                    = record.place;
+        window->column_width             = record.column_width;
+        window->column_width_before_zoom = record.column_width_before_zoom;
+        window->is_zoom_peek             = record.is_zoom_peek;
+        return;
+    }
+}
+
+//
+// NOTE: a slide of the row updates the layout for every frame, so the places are saved a moment later.
+//
+void layout_store_schedule_places(void)
+{
+    if (!g_places_path || !__sync_bool_compare_and_swap(&g_places_are_scheduled, false, true)) return;
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.5f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        event_loop_post(&g_event_loop, WINDOW_PLACES_CHANGED, NULL, 0);
+    });
+}
+
+void layout_store_save_places(void)
+{
+    __sync_lock_release(&g_places_are_scheduled);
+    if (!g_places_path) return;
+
+    @autoreleasepool {
+        NSMutableArray *windows = [NSMutableArray array];
+        table_for (struct window *window, g_window_manager.window, {
+            if (window->place.sid) {
+                struct window_record record = layout_store_record_from_window(window);
+                [windows addObject:layout_store_serialize_record(&record)];
+            }
+        })
+
+        for (int i = 0; i < buf_len(g_window_records); ++i) {
+            struct window_record *record = &g_window_records[i];
+            if (layout_store_window_pid(record->wid) == record->pid) [windows addObject:layout_store_serialize_record(record)];
+        }
+
+        NSDictionary *root_dict = @{ @"version": @1, @"boot": layout_store_boot_id(), @"windows": windows };
+        NSData *data = [NSJSONSerialization dataWithJSONObject:root_dict options:NSJSONWritingSortedKeys error:nil];
+        if (!data || [data isEqualToData:g_saved_places]) return;
+
+        if (!layout_store_ensure_dir(g_places_path) || ![data writeToFile:g_places_path atomically:YES]) {
+            debug("%s: could not write '%s'\n", __FUNCTION__, [g_places_path UTF8String]);
+            return;
+        }
+
+        [g_saved_places release];
+        g_saved_places = [data retain];
+    }
+}

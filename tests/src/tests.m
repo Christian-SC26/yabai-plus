@@ -1152,6 +1152,11 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(keepsAccordionWindowSizeWhenFocusChanges)                       \
     ANGRY_ENTRY(keepsAccordionWindowExpandedWhenFocusLeavesLayout)              \
     ANGRY_ENTRY(readsEveryLayoutNameFromSession)                                \
+    ANGRY_ENTRY(putsScrollWindowsBackInTheirPlacesWhateverOrderTheyComeIn)      \
+    ANGRY_ENTRY(keepsThePlaceOfAWindowThatIsAwayWhileOthersMove)                \
+    ANGRY_ENTRY(doesNotPutAWindowBackInAColumnItWasTakenOutOf)                  \
+    ANGRY_ENTRY(findsRanksForNewWindowsBetweenKnownOnes)                        \
+    ANGRY_ENTRY(readsPlacesOfWindowsBackForTheSameWindowsOnly)                  \
     ANGRY_ENTRY(relayoutsAccordionWhenWindowReceivesFocus)                      \
     ANGRY_ENTRY(clampsScrollOffsetPastFirstAndLastColumn)                       \
     ANGRY_ENTRY(movesScrollColumnsAlongWithFingers)                             \

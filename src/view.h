@@ -259,6 +259,7 @@ struct view
     uint64_t flags;
 };
 
+bool view_remembers_window(struct view *view, struct window *window);
 bool view_keeps_strayed_window(struct view *view, struct window *window);
 static inline bool view_is_linear_layout(struct view *view)
 {
@@ -345,6 +346,7 @@ int view_accordion_step(struct view *view, int count, uint32_t *window_id);
 uint32_t view_accordion_expand(struct view *view, int index, float velocity);
 bool view_scroll_resize_column(struct view *view, struct window_node *node, float delta, bool keep_right_edge);
 void view_scroll_reset_columns(struct view *view);
+void view_scroll_reserve_column_id(uint32_t column_id);
 void view_scroll_toggle_zoom_peek(struct window_node *node);
 void view_scroll_follow_focus(struct view *view);
 int view_scroll_columns_in_view(struct view *view, uint32_t *window_list, int max_count);
