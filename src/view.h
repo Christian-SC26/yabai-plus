@@ -54,6 +54,19 @@ struct window_capture
     float x, y, w, h;
 };
 
+//
+// NOTE: some applications (Gemini) move a window that reaches past the edge of the display back to that edge when it
+// gains focus. Tells such a move, which ends exactly at the edge, from one made by the user.
+//
+static inline bool is_pulled_to_display_edge(CGRect bounds, float placed_x, CGRect frame)
+{
+    float min_x = CGRectGetMinX(bounds);
+    float max_x = CGRectGetMaxX(bounds) - frame.size.width;
+    if (placed_x < min_x - 1.0f) return fabs(frame.origin.x - min_x) < 1.0;
+    if (placed_x > max_x + 1.0f) return fabs(frame.origin.x - max_x) < 1.0;
+    return false;
+}
+
 struct window_proxy
 {
     uint32_t id;
@@ -175,14 +188,17 @@ struct window_node
     //
     // NOTE: scroll and accordion. The area is where the layout shows the node; a window is given the frame
     // in placed, which can reach further (accordion) or be behind another window (is_parked, scroll). A window
-    // that has a zoom only covers the layout (is_zoomed) while it is the last one in it that had focus.
+    // that has a zoom is a column as wide as the layout (scroll), or covers the layout (is_zoomed) while it is the last
+    // one in it that had focus (accordion). A parked window slides to and from parked_x.
     //
 
     struct area placed;
     bool is_placed;
     bool is_parked;
+    float parked_x;
     bool is_zoomed;
     float min_width;
+    float min_height;
     uint32_t order_below;
     bool is_order_forward;
     struct window_node *parent;
@@ -237,6 +253,8 @@ enum view_flag
     VIEW_SPLIT_ALGO     = 0x1000,
 };
 
+#define SCROLL_MAX_COLUMNS_IN_VIEW 32
+
 struct view
 {
     CFStringRef uuid;
@@ -254,12 +272,24 @@ struct view
     int window_gap;
     uint32_t auto_balance;
     float scroll_offset;
+    uint64_t scroll_tracked_time;
+    uint64_t scroll_order_hash;
+    uint32_t scroll_in_view[SCROLL_MAX_COLUMNS_IN_VIEW]; // scroll: columns in view when windows were last ordered, highest first
+    int scroll_in_view_count;
+    uint32_t scrolled_window_id; // scroll: the window that had focus when the row was scrolled away from it, 0 = follow focus
+    float scroll_settle_duration;
     uint32_t linear_window_id;
     int linear_index;
+    uint32_t pending_window_id;
+    uint32_t pending_from_id;
+    uint64_t pending_time;
+    uint32_t uncovered_window_id;
+    uint32_t ordered_window_id;
     enum split_algorithm split_algorithm;
     uint64_t flags;
 };
 
+bool view_keeps_strayed_window(struct view *view, struct window *window);
 static inline bool view_is_linear_layout(struct view *view)
 {
     return view->layout == VIEW_SCROLL || view->layout == VIEW_ACCORDION;
@@ -337,8 +367,24 @@ void view_flush(struct view *view);
 void view_flush_direct(struct view *view);
 void view_update(struct view *view);
 void view_scroll_by(struct view *view, int columns);
+void view_scroll_track(struct view *view, float delta);
+bool view_scroll_catch(struct view *view);
+uint32_t view_scroll_settle(struct view *view, float velocity);
+bool view_scroll_can_track(struct view *view);
+int view_accordion_step(struct view *view, int count, uint32_t *window_id);
+uint32_t view_accordion_expand(struct view *view, int index, float velocity);
 bool view_scroll_resize_column(struct view *view, struct window_node *node, float delta, bool keep_right_edge);
 void view_scroll_reset_columns(struct view *view);
+void view_scroll_toggle_zoom_peek(struct window_node *node);
+void view_scroll_follow_focus(struct view *view);
+int view_scroll_columns_in_view(struct view *view, uint32_t *window_list, int max_count);
+void view_scroll_toggle_zoom_fullscreen(struct view *view, struct window_node *node);
+bool view_scroll_resize_row(struct window_node *node, float delta, bool from_above);
+bool view_scroll_nodes_share_column(struct window_node *a, struct window_node *b);
+void view_scroll_join_column(struct view *view, uint32_t window_id, uint32_t other_id, bool before);
+void view_scroll_leave_column(struct view *view, uint32_t window_id, uint32_t other_id, bool before);
+bool view_scroll_toggle_column(struct view *view, uint32_t window_id);
+void view_scroll_swap_places(struct window_node *a_node, struct window_node *b_node);
 bool view_scroll_order_uncovered(struct view *view, struct window_node *node, uint32_t window_id);
 
 static inline struct area window_node_window_area(struct window_node *node)

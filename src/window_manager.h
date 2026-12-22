@@ -112,6 +112,7 @@ struct window_manager
     bool window_native_tabs;
     float scroll_column_width;
     bool scroll_reversed;
+    bool mouse_scroll_snap;
     int accordion_ribbon_width;
     bool focus_loop;
     int scroll_peek_width;
@@ -136,6 +137,7 @@ void window_manager_apply_manage_rule_effects_to_window(struct space_manager *sm
 void window_manager_apply_rule_effects_to_window(struct space_manager *sm, struct window_manager *wm, struct window *window, struct rule_effects *effects);
 void window_manager_apply_manage_rules_to_window(struct space_manager *sm, struct window_manager *wm, struct window *window, char *window_title, char *window_role, char *window_subrole, bool one_shot_rules, int rule_count);
 void window_manager_apply_rules_to_window(struct space_manager *sm, struct window_manager *wm, struct window *window, char *window_title, char *window_role, char *window_subrole, bool one_shot_rules, int rule_count);
+CGRect window_manager_layout_frame(struct window_manager *wm, struct window *window);
 void window_manager_center_mouse(struct window_manager *wm, struct window *window);
 bool window_manager_is_window_eligible(struct window *window);
 bool window_manager_should_manage_window(struct window *window);
@@ -144,9 +146,9 @@ void window_manager_move_window(struct window *window, float x, float y);
 void window_manager_resize_window(struct window *window, float width, float height);
 enum window_op_error window_manager_adjust_window_ratio(struct window_manager *wm, struct window *window, int action, float ratio);
 void window_manager_animate_window(struct window_capture capture);
-bool window_manager_slide_windows(uint32_t did, struct sa_window_slide *window_list, int window_count);
-bool window_manager_is_window_sliding(struct window *window);
-void window_manager_cancel_window_slide(struct window *window);
+bool window_manager_slide_windows(uint32_t did, struct window_order *order_list, int order_count, struct window_slide *window_list, int window_count);
+bool window_manager_is_window_sliding(uint32_t wid);
+void window_manager_cancel_window_slide(uint32_t wid);
 void window_manager_animate_window_list(struct window_capture *window_list, int window_count);
 void window_manager_set_window_frame(struct window *window, float x, float y, float width, float height);
 int window_manager_find_rank_of_window_in_list(uint32_t wid, uint32_t *window_list, int window_count);
@@ -208,6 +210,7 @@ void window_manager_set_window_opacity_enabled(struct window_manager *wm, bool e
 bool window_manager_set_opacity(struct window_manager *wm, struct window *window, float opacity);
 void window_manager_set_window_opacity(struct window_manager *wm, struct window *window, float opacity);
 void window_manager_set_focus_follows_mouse(struct window_manager *wm, enum ffm_mode mode);
+void window_manager_set_mouse_scroll_modifier(struct window_manager *wm, uint8_t modifier);
 enum window_op_error window_manager_set_window_insertion(struct space_manager *sm, struct window *window, int direction);
 enum window_op_error window_manager_stack_window(struct space_manager *sm, struct window_manager *wm, struct window *a, struct window *b);
 enum window_op_error window_manager_warp_window(struct space_manager *sm, struct window_manager *wm, struct window *a, struct window *b);
@@ -241,6 +244,8 @@ void window_manager_relayer_on_focus(struct window_manager *wm, struct window *f
 bool window_manager_toggle_window_shadow(struct window *window);
 void window_manager_toggle_window_zoom_parent(struct window_manager *wm, struct window *window);
 void window_manager_toggle_window_zoom_fullscreen(struct window_manager *wm, struct window *window);
+bool window_manager_toggle_window_zoom_peek(struct window_manager *wm, struct window *window);
+bool window_manager_toggle_window_column(struct window_manager *wm, struct window *window);
 void window_manager_toggle_window_windowed_fullscreen(struct window *window);
 void window_manager_toggle_window_native_fullscreen(struct window *window);
 bool window_manager_check_real_fullscreen(struct window_manager *wm, struct window *window);

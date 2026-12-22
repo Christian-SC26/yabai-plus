@@ -778,7 +778,6 @@ static void tests_isolate_scripting_addition(void)
 #include "area.c"
 #include "structures.c"
 #include "angry_tests.c"
-#include "../../src/osax/spring.h"
 #include "angry_misc_tests.c"
 #include "angry_rule_tests.c"
 #include "angry_event_serialize_tests.c"
@@ -934,6 +933,7 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(keepsIconAttributesInStableExecutableCopy)                 \
     ANGRY_ENTRY(stopsSpringAtItsTarget)                                    \
     ANGRY_ENTRY(keepsSpeedOfSpringThatGetsAnotherTarget)                   \
+    ANGRY_ENTRY(rollsOnWithoutGettingFasterOrGoingTooFar)                  \
     ANGRY_ENTRY(reportsWindowAsSlidingUntilItsEnd)                         \
     ANGRY_ENTRY(findsNewerBuildOnPath)                                      \
     ANGRY_ENTRY(ignoresSameBuildOnPath)                                     \
@@ -1035,6 +1035,11 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(initializesMouseStateWithDefaultParameters)                     \
     ANGRY_ENTRY(parsesMouseModifierFromCommandAndAltFlags)                      \
     ANGRY_ENTRY(parsesMouseModifierFromShiftAndControlFlags)                    \
+    ANGRY_ENTRY(scrollsOneColumnPerWheelNotchHoweverFastItTurns)                \
+    ANGRY_ENTRY(scrollsByColumnOnceTrackpadMovedFarEnough)                      \
+    ANGRY_ENTRY(scrollsAlongAxisFingersMoveOn)                                  \
+    ANGRY_ENTRY(measuresScrollVelocityOfEventsThatArriveTogether)               \
+    ANGRY_ENTRY(keepsScrollGestureWithWhoeverItStartedFor)                      \
     ANGRY_ENTRY(populatesMouseWindowInfoCalculatingDeltasAndFlags)              \
     ANGRY_ENTRY(treatsReleaseNearGestureOriginAsStationaryClick)                \
     ANGRY_ENTRY(treatsReleaseFarFromGestureOriginAsDrag)                        \
@@ -1140,8 +1145,19 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(tilesWindowBesideFullStackInsteadOfStackingOntoIt)              \
     ANGRY_ENTRY(leavesWindowOutOfLayoutWhenTilingOnFullStackSpace)              \
     ANGRY_ENTRY(tilesScrollColumnsWithConfiguredWidthAndGap)                    \
+    ANGRY_ENTRY(tellsWindowPulledToDisplayEdgeFromMovedWindow)                  \
     ANGRY_ENTRY(scrollsFocusedColumnIntoView)                                   \
-    ANGRY_ENTRY(zoomedLinearWindowCoversLayoutWhileItHasFocus)                  \
+    ANGRY_ENTRY(zoomedAccordionWindowCoversLayoutWhileItHasFocus)               \
+    ANGRY_ENTRY(zoomedScrollColumnFillsLayoutAndMovesOthersAside)               \
+    ANGRY_ENTRY(peekZoomLeavesRoomForNextScrollColumnsAndRestoresWidth)         \
+    ANGRY_ENTRY(joinsWindowsIntoOneScrollColumnFromTopToBottom)                 \
+    ANGRY_ENTRY(togglesScrollWindowOutOfColumnAndBackIn)                        \
+    ANGRY_ENTRY(resizesRowsOfScrollColumnAgainstEachOther)                      \
+    ANGRY_ENTRY(swapsScrollWindowsButNotTheirColumns)                           \
+    ANGRY_ENTRY(doesNotReuniteScrollColumnThatWasSplitByAnotherWindow)          \
+    ANGRY_ENTRY(tellsWhereScrolledWindowIsGoingToBe)                            \
+    ANGRY_ENTRY(keepsScrollOffsetOnUpdateUntilFocusIsFollowedAgain)             \
+    ANGRY_ENTRY(ordersScrollColumnThatComesIntoViewBelowOnesThatWereInView)     \
     ANGRY_ENTRY(keepsScrollOffsetWhenFocusLeavesLayout)                         \
     ANGRY_ENTRY(parksScrolledOutColumnBehindEdgeColumn)                         \
     ANGRY_ENTRY(showsPartOfNextScrollColumnAtEitherSide)                        \
@@ -1150,12 +1166,19 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(findsDisplaysNextToEdgesOfDisplay)                              \
     ANGRY_ENTRY(keepsScrollColumnsOffDisplayAtTheLeft)                          \
     ANGRY_ENTRY(showsNextScrollColumnBelowTheOneInViewNextToDisplay)            \
+    ANGRY_ENTRY(keepsWindowOnItsDisplayWhileItsSizeChanges)                     \
+    ANGRY_ENTRY(coversWideScrollColumnThatIsNotNext)                            \
     ANGRY_ENTRY(keepsScrollColumnsOffDisplayAtTheRight)                         \
     ANGRY_ENTRY(keepsAccordionWindowSizeWhenFocusChanges)                       \
     ANGRY_ENTRY(keepsAccordionWindowExpandedWhenFocusLeavesLayout)              \
     ANGRY_ENTRY(readsEveryLayoutNameFromSession)                                \
     ANGRY_ENTRY(relayoutsAccordionWhenWindowReceivesFocus)                      \
     ANGRY_ENTRY(clampsScrollOffsetPastFirstAndLastColumn)                       \
+    ANGRY_ENTRY(movesScrollColumnsAlongWithFingers)                             \
+    ANGRY_ENTRY(settlesScrollColumnsAtNearestColumnOrNextOneAfterFlick)         \
+    ANGRY_ENTRY(leavesScrollColumnsWhereTheyRollToWithoutSnap)                  \
+    ANGRY_ENTRY(movesNextAccordionWindowUpAlongWithFingers)                     \
+    ANGRY_ENTRY(expandsAccordionWindowScrolledToBeforeItHasFocus)               \
     ANGRY_ENTRY(reversesScrollColumnOrderWhenScrollReversed)                    \
     ANGRY_ENTRY(clampsReversedScrollOffsetAtBothEnds)                            \
     ANGRY_ENTRY(reflowsScrollColumnsAfterRemovingWindow)                        \

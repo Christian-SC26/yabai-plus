@@ -95,10 +95,21 @@ struct window
     uint64_t pending_rule_generation;
     bool is_parked;
     float parked_x;
+    uint64_t parked_time;
+    float placed_x; // scroll, accordion: only holds while placed_size is set
     CGSize placed_size;
     int placed_attempts;
-    uint64_t slide_end; // the scripting-addition moves the window until then
+    float requested_min_w; // scroll, accordion: widths the application was asked for a moment ago
+    float requested_max_w;
+    uint64_t requested_time;
+    uint64_t slide_end; // the scripting-addition moves the window to slide_to until then, and places it at slide_place
+    CGPoint slide_to;
+    CGPoint slide_place;
     float column_width; // scroll: part of the width of the layout, 0 = scroll_column_width
+    float column_width_before_zoom; // the column_width that zoom-peek goes back to
+    bool is_zoom_peek;
+    uint32_t column_id;  // scroll: windows next to each other with the same id are one column, 0 = a column of its own
+    float column_height; // scroll: weight of the height within the column, 0 = equal
     CFStringRef role;
     CFStringRef subrole;
     CFStringRef title;

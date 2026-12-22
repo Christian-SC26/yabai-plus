@@ -240,18 +240,30 @@ void window_manager_apply_rules_to_window(struct space_manager *sm, struct windo
     if (effects.scratchpad) free(effects.scratchpad);
 }
 
-void window_manager_set_focus_follows_mouse(struct window_manager *wm, enum ffm_mode mode)
+static void window_manager_restart_mouse_handler(enum ffm_mode mode, uint8_t scroll_modifier)
 {
+    uint32_t mask = MOUSE_EVENT_MASK;
+    if (mode != FFM_DISABLED)              mask |= MOUSE_EVENT_MASK_FFM;
+    if (scroll_modifier != MOUSE_MOD_NONE) mask |= MOUSE_EVENT_MASK_SCROLL;
+
     event_loop_reset_open_menus();
     mouse_handler_end(&g_mouse_state);
+    mouse_handler_begin(&g_mouse_state, mask);
+}
 
-    if (mode == FFM_DISABLED) {
-        mouse_handler_begin(&g_mouse_state, MOUSE_EVENT_MASK);
-    } else {
-        mouse_handler_begin(&g_mouse_state, MOUSE_EVENT_MASK_FFM);
-    }
-
+void window_manager_set_focus_follows_mouse(struct window_manager *wm, enum ffm_mode mode)
+{
+    window_manager_restart_mouse_handler(mode, g_mouse_state.scroll_modifier);
     wm->ffm_mode = mode;
+}
+
+void window_manager_set_mouse_scroll_modifier(struct window_manager *wm, uint8_t modifier)
+{
+    bool was_enabled = g_mouse_state.scroll_modifier != MOUSE_MOD_NONE;
+    bool is_enabled  = modifier != MOUSE_MOD_NONE;
+
+    if (was_enabled != is_enabled) window_manager_restart_mouse_handler(wm->ffm_mode, modifier);
+    g_mouse_state.scroll_modifier = modifier;
 }
 
 void window_manager_set_window_opacity_enabled(struct window_manager *wm, bool enabled)
@@ -262,6 +274,21 @@ void window_manager_set_window_opacity_enabled(struct window_manager *wm, bool e
             window_manager_set_opacity(wm, window, enabled ? window->opacity : 1.0f);
         }
     })
+}
+
+//
+// NOTE: where the window is, or where it is going to be: the scroll and accordion layouts slide it there.
+//
+CGRect window_manager_layout_frame(struct window_manager *wm, struct window *window)
+{
+    struct view *view = window_manager_find_managed_window(wm, window);
+    if (!view || !view_is_linear_layout(view)) return window->frame;
+
+    struct window_node *node = view_find_window_node(view, window->id);
+    if (!node) return window->frame;
+
+    struct area area = window_node_window_area(node);
+    return CGRectMake(area.x, area.y, area.w, area.h);
 }
 
 void window_manager_center_mouse(struct window_manager *wm, struct window *window)
@@ -278,14 +305,15 @@ void window_manager_center_mouse(struct window_manager *wm, struct window *windo
 
     CGPoint cursor;
     SLSGetCurrentCursorLocation(g_connection, &cursor);
-    if (CGRectContainsPoint(window->frame, cursor)) return;
+    CGRect frame = window_manager_layout_frame(wm, window);
+    if (CGRectContainsPoint(frame, cursor)) return;
 
     uint32_t did = window_display_id(window->id);
     if (!did) return;
 
     CGPoint center = {
-        window->frame.origin.x + window->frame.size.width / 2,
-        window->frame.origin.y + window->frame.size.height / 2
+        CGRectGetMidX(frame),
+        CGRectGetMidY(frame)
     };
 
     CGRect bounds = CGDisplayBounds(did);
@@ -334,7 +362,7 @@ void window_manager_remove_managed_window(struct window_manager *wm, uint32_t wi
         window->step_actual_size    = CGSizeZero;
         window->placed_size         = CGSizeZero;
         window->is_parked           = false;
-        window_manager_cancel_window_slide(window);
+        window_manager_cancel_window_slide(wid);
     }
 }
 
@@ -441,12 +469,23 @@ enum window_op_error window_manager_resize_window_relative(struct window_manager
         if (!node) return WINDOW_OP_ERROR_INVALID_SRC_NODE;
 
         if (view_is_linear_layout(view)) {
-            bool left = direction != HANDLE_ABS && (direction & HANDLE_LEFT);
-            if (direction != HANDLE_ABS && !(direction & (HANDLE_LEFT | HANDLE_RIGHT))) return WINDOW_OP_ERROR_INVALID_SRC_VIEW;
+            if (view->layout != VIEW_SCROLL) return WINDOW_OP_ERROR_INVALID_SRC_VIEW;
 
-            float delta = direction == HANDLE_ABS ? dx - node->area.w : left ? -dx : dx;
-            if (!view_scroll_resize_column(view, node, delta, left)) return WINDOW_OP_ERROR_INVALID_SRC_VIEW;
+            bool result = false;
+            if (direction == HANDLE_ABS) {
+                // NOTE: the last window of a column has none below it to take the height from.
+                float height = dy - node->area.h;
+                if (dy > 0.0f) result |= view_scroll_resize_row(node, height, false) || view_scroll_resize_row(node, height, true);
+                if (dx > 0.0f) result |= view_scroll_resize_column(view, node, dx - node->area.w, false);
+            } else {
+                if (direction & HANDLE_TOP)    result |= view_scroll_resize_row(node, -dy, true);
+                if (direction & HANDLE_BOTTOM) result |= view_scroll_resize_row(node, dy, false);
+                if (direction & HANDLE_LEFT)   result |= view_scroll_resize_column(view, node, -dx, true);
+                if (direction & HANDLE_RIGHT)  result |= view_scroll_resize_column(view, node, dx, false);
+            }
+            if (!result) return WINDOW_OP_ERROR_INVALID_SRC_VIEW;
 
+            view_scroll_follow_focus(view);
             view_update(view);
             view_flush(view);
             return WINDOW_OP_ERROR_SUCCESS;
@@ -473,6 +512,7 @@ enum window_op_error window_manager_resize_window_relative(struct window_manager
             window_node_forget_learned_min_size(x_fence, false, true);
         }
 
+        view_scroll_follow_focus(view);
         view_update(view);
         if (animate) {
             view_flush(view);
@@ -803,31 +843,59 @@ void window_manager_animate_window_list(struct window_capture *window_list, int 
 
 #define WINDOW_SLIDE_SLACK 0.1
 
-bool window_manager_is_window_sliding(struct window *window)
+static inline bool window_slides_within(struct window *window, double seconds)
 {
-    return window->slide_end && read_os_timer() < window->slide_end;
+    return window->slide_end && read_os_timer() < window->slide_end + (uint64_t)(seconds * read_os_freq());
 }
 
-void window_manager_cancel_window_slide(struct window *window)
+bool window_manager_is_window_sliding(uint32_t wid)
 {
-    if (window_manager_is_window_sliding(window)) scripting_addition_stop_window_slide(window->id);
+    struct window *window = window_manager_find_window(&g_window_manager, wid);
+    return window && window_slides_within(window, WINDOW_SLIDE_SLACK);
+}
+
+void window_manager_cancel_window_slide(uint32_t wid)
+{
+    struct window *window = window_manager_find_window(&g_window_manager, wid);
+    if (!window) return;
+
+    if (window_slides_within(window, WINDOW_SLIDE_SLACK)) scripting_addition_stop_window_slide(wid);
     window->slide_end = 0;
 }
 
 //
-// NOTE: returns false when the scripting-addition can not be reached, nothing is moved then.
+// NOTE: the windows are ordered as they start to move. Returns false when the scripting-addition can not be reached,
+// nothing is ordered or moved then.
 //
-bool window_manager_slide_windows(uint32_t did, struct sa_window_slide *window_list, int window_count)
+bool window_manager_slide_windows(uint32_t did, struct window_order *order_list, int order_count, struct window_slide *window_list, int window_count)
 {
     TIME_FUNCTION;
 
     float duration = g_window_manager.layout_animation_duration;
-    if (!scripting_addition_slide_window_list(did, duration, window_list, window_count)) return false;
-
-    uint64_t slide_end = read_os_timer() + (uint64_t)((duration + WINDOW_SLIDE_SLACK) * read_os_freq());
     for (int i = 0; i < window_count; ++i) {
-        struct window *window = window_manager_find_window(&g_window_manager, window_list[i].wid);
-        if (window) window->slide_end = duration > 0.0f && !window_list[i].is_jump ? slide_end : 0;
+        struct window_slide *slide = &window_list[i];
+        slide->is_jump    = !slide->is_held && (slide->is_jump || duration <= 0.0f);
+        slide->is_rolling = !slide->is_held && !slide->is_jump && slide->duration;
+        if (!slide->duration) slide->duration = duration;
+    }
+
+    if (!scripting_addition_slide_window_list(did, order_list, order_count, window_list, window_count)) return false;
+
+    for (int i = 0; i < window_count; ++i) {
+        struct window_slide *slide = &window_list[i];
+        struct window *window = window_manager_find_window(&g_window_manager, slide->wid);
+        if (!window) continue;
+
+        // NOTE: the scripting-addition does not start a slide over that goes to the same place already.
+        CGPoint to    = CGPointMake(slide->to_x, slide->to_y);
+        CGPoint place = CGPointMake(slide->end_x, slide->end_y);
+        bool goes_on  = !slide->is_jump && !slide->is_held && window_slides_within(window, 0) &&
+                        CGPointEqualToPoint(to, window->slide_to) && CGPointEqualToPoint(place, window->slide_place);
+        if (goes_on) continue;
+
+        window->slide_end   = slide->is_jump ? 0 : read_os_timer() + (uint64_t)(slide->duration * read_os_freq());
+        window->slide_to    = to;
+        window->slide_place = place;
     }
 
     return true;
@@ -1637,9 +1705,57 @@ void window_manager_transfer_key_window(ProcessSerialNumber *window_psn, uint32_
     window_manager_make_key_window(window_psn, window_id);
 }
 
+static bool window_manager_linear_window_is_past_edge(struct window_manager *wm, struct window *window, uint32_t *did, CGRect *frame)
+{
+    if (!window || !window->placed_size.width) return false;
+
+    struct view *view = window_manager_find_managed_window(wm, window);
+    if (!view || !view_is_linear_layout(view) || !space_is_visible(view->sid)) return false;
+    if (SLSGetWindowBounds(g_connection, window->id, frame) != kCGErrorSuccess) return false;
+
+    *did = space_display_id(view->sid);
+    CGRect bounds = CGDisplayBounds(*did);
+    return CGRectGetMinX(*frame) < CGRectGetMinX(bounds) || CGRectGetMaxX(*frame) > CGRectGetMaxX(bounds);
+}
+
+//
+// NOTE: some applications (Gemini) move a window that reaches past the edge of the display back to that edge when it
+// is raised, and it shows there until the layout is updated. A slide that goes nowhere keeps it where it is; the
+// one that brings it into view takes over from there.
+//
+static void window_manager_hold_linear_window(struct window_manager *wm, uint32_t window_id)
+{
+    uint32_t did;
+    CGRect frame;
+    struct window *window = window_manager_find_window(wm, window_id);
+    if (!window_manager_linear_window_is_past_edge(wm, window, &did, &frame)) return;
+    if (window->is_parked || fabs(frame.origin.x - window->placed_x) >= 1.0) return;
+    if (wm->layout_animation_duration <= 0.0f || window_manager_is_window_sliding(window_id)) return;
+
+    CGRect bounds = CGDisplayBounds(did);
+
+    // NOTE: moving it with its center on no display would give it to the main one (view_flush_linear).
+    if (did != CGMainDisplayID() && (CGRectGetMidX(frame) <= CGRectGetMinX(bounds) || CGRectGetMidX(frame) >= CGRectGetMaxX(bounds))) return;
+
+    struct window_slide slide = {
+        .wid    = window_id,
+        .from_x = frame.origin.x,
+        .from_y = frame.origin.y,
+        .to_x   = frame.origin.x,
+        .to_y   = frame.origin.y,
+        .end_x  = frame.origin.x,
+        .end_y  = frame.origin.y,
+        .w      = frame.size.width,
+        .h      = frame.size.height
+    };
+    window_manager_slide_windows(did, NULL, 0, &slide, 1);
+}
+
 void window_manager_focus_window_without_raise(ProcessSerialNumber *window_psn, uint32_t window_id)
 {
     TIME_FUNCTION;
+
+    window_manager_hold_linear_window(&g_window_manager, window_id);
 
     if (psn_equals(window_psn, &g_window_manager.focused_window_psn)) {
         memset(g_event_bytes, 0, 0xf8);
@@ -1726,6 +1842,24 @@ bool window_manager_focus_window_uncovered(struct window_manager *wm, struct win
 void window_manager_focus_window_with_raise(ProcessSerialNumber *window_psn, uint32_t window_id, AXUIElementRef window_ref)
 {
     TIME_FUNCTION;
+
+    //
+    // NOTE: even if it is held, a window that moves itself as it is raised covers the others for a frame. Applications
+    // do not notice when it is ordered through the scripting-addition. Activating the application as a whole would
+    // bring back its last used window instead, and within the one that has focus already it takes a raise to change
+    // the window.
+    //
+    uint32_t did;
+    CGRect frame;
+    struct window *window = window_manager_find_window(&g_window_manager, window_id);
+    if (!psn_equals(window_psn, &g_window_manager.focused_window_psn) &&
+        window_manager_linear_window_is_past_edge(&g_window_manager, window, &did, &frame) &&
+        scripting_addition_order_window(window_id, 1, 0)) {
+        window_manager_focus_window_without_raise(window_psn, window_id);
+        return;
+    }
+
+    window_manager_hold_linear_window(&g_window_manager, window_id);
 
     pid_t pid = 0;
     GetProcessPID(window_psn, &pid);
@@ -2655,6 +2789,30 @@ enum window_op_error window_manager_stack_window(struct space_manager *sm, struc
     return WINDOW_OP_ERROR_SUCCESS;
 }
 
+//
+// NOTE: in the scroll layout a window goes into the column of the other one, below it. Within a column it takes the place
+// of the other one.
+//
+static enum window_op_error window_manager_warp_window_to_column(struct space_manager *sm, struct view *view, struct window *a, struct window *b)
+{
+    if (space_manager_find_view(sm, window_space(b->id)) != view) return WINDOW_OP_ERROR_INVALID_DST_VIEW;
+
+    struct window_node *a_node = view_find_window_node(view, a->id);
+    if (!a_node) return WINDOW_OP_ERROR_INVALID_SRC_NODE;
+
+    struct window_node *b_node = view_find_window_node(view, b->id);
+    if (!b_node) return WINDOW_OP_ERROR_INVALID_DST_NODE;
+
+    if (a_node == b_node) return WINDOW_OP_ERROR_SAME_STACK;
+
+    bool before = view_scroll_nodes_share_column(a_node, b_node) && a_node->area.y > b_node->area.y;
+    view_scroll_join_column(view, a->id, b->id, before);
+    view_scroll_follow_focus(view);
+    view_update(view);
+    view_flush(view);
+    return WINDOW_OP_ERROR_SUCCESS;
+}
+
 enum window_op_error window_manager_warp_window(struct space_manager *sm, struct window_manager *wm, struct window *a, struct window *b)
 {
     TIME_FUNCTION;
@@ -2663,6 +2821,7 @@ enum window_op_error window_manager_warp_window(struct space_manager *sm, struct
 
     uint64_t a_sid = window_space(a->id);
     struct view *a_view = space_manager_find_view(sm, a_sid);
+    if (a_view->layout == VIEW_SCROLL) return window_manager_warp_window_to_column(sm, a_view, a, b);
     if (a_view->layout != VIEW_BSP) return WINDOW_OP_ERROR_INVALID_SRC_VIEW;
 
     uint64_t b_sid = window_space(b->id);
@@ -2847,7 +3006,7 @@ enum window_op_error window_manager_swap_window(struct space_manager *sm, struct
         b_view->insertion_point = a->id;
     }
 
-    window_node_swap_window_list(a_node, b_node);
+    view_scroll_swap_places(a_node, b_node);
 
     if (a_view->sid != b_view->sid) {
         for (int i = 0; i < a_node->window_count; ++i) {
@@ -2872,9 +3031,11 @@ enum window_op_error window_manager_swap_window(struct space_manager *sm, struct
     }
 
     if (view_is_linear_layout(a_view)) {
+        view_scroll_follow_focus(a_view);
         view_update(a_view);
         view_flush(a_view);
         if (b_view != a_view) {
+            view_scroll_follow_focus(b_view);
             view_update(b_view);
             view_flush(b_view);
         }
@@ -3253,6 +3414,41 @@ void window_manager_toggle_window_zoom_parent(struct window_manager *wm, struct 
     }
 }
 
+bool window_manager_toggle_window_column(struct window_manager *wm, struct window *window)
+{
+    TIME_FUNCTION;
+
+    struct view *view = window_manager_find_managed_window(wm, window);
+    if (!view || view->layout != VIEW_SCROLL) return false;
+    if (!view_scroll_toggle_column(view, window->id)) return true;
+
+    view_scroll_follow_focus(view);
+    view_update(view);
+    view_flush(view);
+    return true;
+}
+
+bool window_manager_toggle_window_zoom_peek(struct window_manager *wm, struct window *window)
+{
+    TIME_FUNCTION;
+
+    struct view *view = window_manager_find_managed_window(wm, window);
+    if (!view || view->layout != VIEW_SCROLL) return false;
+
+    struct window_node *node = view_find_window_node(view, window->id);
+    assert(node);
+
+    // NOTE: the only window of a space fills it already.
+    if (node == view->root) return true;
+
+    view_scroll_toggle_zoom_peek(node);
+    view_scroll_follow_focus(view);
+    view_update(view);
+    view_flush(view);
+    if (window->id == wm->focused_window_id && space_is_visible(view->sid)) window_manager_center_mouse(wm, window);
+    return true;
+}
+
 void window_manager_toggle_window_zoom_fullscreen(struct window_manager *wm, struct window *window)
 {
     TIME_FUNCTION;
@@ -3266,13 +3462,16 @@ void window_manager_toggle_window_zoom_fullscreen(struct window_manager *wm, str
     if (node == view->root) return;
 
     if (view_is_linear_layout(view)) {
-        node->zoom = node->zoom ? NULL : view->root;
+        if (view->layout == VIEW_SCROLL) view_scroll_toggle_zoom_fullscreen(view, node);
+        else node->zoom = node->zoom ? NULL : view->root;
+        view_scroll_follow_focus(view);
         view_update(view);
 
         // NOTE: the focused window of an accordion can be below the ones that follow it.
         if (node->is_zoomed && space_is_visible(view->sid)) AXUIElementPerformAction(window->ref, kAXRaiseAction);
 
         view_flush(view);
+        if (window->id == wm->focused_window_id && space_is_visible(view->sid)) window_manager_center_mouse(wm, window);
         return;
     }
 
@@ -3483,6 +3682,8 @@ static void window_manager_validate_windows_on_space(struct window_manager *wm, 
                 continue;
             }
 
+            if (view_keeps_strayed_window(view, window)) continue;
+
             //
             // @cleanup
             //
@@ -3572,6 +3773,7 @@ static void window_manager_check_for_windows_on_space(struct space_manager *sm, 
             //
 
             if (window == g_mouse_state.window) continue;
+            if (view_keeps_strayed_window(existing_view, window)) continue;
 
             //
             // @cleanup
@@ -3722,6 +3924,7 @@ void window_manager_init(struct window_manager *wm)
     wm->window_native_tabs = false;
     wm->scroll_column_width = 0.5f;
     wm->scroll_reversed = false;
+    wm->mouse_scroll_snap = true;
     wm->accordion_ribbon_width = 24;
     wm->focus_loop = true;
     wm->scroll_peek_width = 24;

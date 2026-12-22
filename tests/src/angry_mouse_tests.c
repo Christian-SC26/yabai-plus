@@ -21,6 +21,52 @@ ANGRY_TEST(parsesMouseModifierFromShiftAndControlFlags) {
     ANGRY_ASSERT(mod == (MOUSE_MOD_SHIFT | MOUSE_MOD_CTRL | MOUSE_MOD_FN), "mouse_mod_from_cgflags failed on Shift+Ctrl+Fn");
 }
 
+ANGRY_TEST(scrollsOneColumnPerWheelNotchHoweverFastItTurns) {
+    struct mouse_state ms = {0};
+    ANGRY_ASSERT_ALL("mouse_scroll_columns must turn a wheel notch into one column",
+                     mouse_scroll_columns(&ms, 0.1f, false) == 1,
+                     mouse_scroll_columns(&ms, -12.0f, false) == -1);
+}
+
+ANGRY_TEST(scrollsByColumnOnceTrackpadMovedFarEnough) {
+    struct mouse_state ms = {0};
+    ANGRY_ASSERT_ALL("mouse_scroll_columns must add up small trackpad movements",
+                     mouse_scroll_columns(&ms, 100, true) == 0,
+                     mouse_scroll_columns(&ms, 100, true) == 1,
+                     mouse_scroll_columns(&ms, -100, true) == 0);
+}
+
+ANGRY_TEST(scrollsAlongAxisFingersMoveOn) {
+    struct mouse_state ms = {0};
+    float down = mouse_scroll_delta(&ms, 1, -5, true);
+    bool down_is_vertical = ms.scroll_is_vertical;
+    float right = mouse_scroll_delta(&ms, -4, 1, false);
+    ANGRY_ASSERT_ALL("mouse_scroll_delta must go down or to the right for positive values and remember the axis",
+                     down == 5.0f,
+                     down_is_vertical,
+                     right == 4.0f,
+                     !ms.scroll_is_vertical);
+}
+
+ANGRY_TEST(measuresScrollVelocityOfEventsThatArriveTogether) {
+    float velocity = 0;
+    for (int i = 0; i < 50; ++i) velocity = mouse_scroll_velocity(mouse_scroll_velocity(velocity, 8, 0.016f), 8, 0);
+    ANGRY_ASSERT_ALL("mouse_scroll_velocity must measure 16 points in 16 ms as about 1000 points per second, and forget it after a pause",
+                     velocity > 800.0f,
+                     velocity < 1300.0f,
+                     mouse_scroll_velocity(velocity, 0, 0.3f) < 5.0f);
+}
+
+ANGRY_TEST(keepsScrollGestureWithWhoeverItStartedFor) {
+    struct mouse_state ms = { .scroll_modifier = MOUSE_MOD_ALT };
+    ANGRY_ASSERT_ALL("mouse_scroll_is_consumed must decide at the start of a gesture",
+                     mouse_scroll_is_consumed(&ms, MOUSE_MOD_ALT, kCGScrollPhaseBegan, 0),
+                     mouse_scroll_is_consumed(&ms, 0, kCGScrollPhaseChanged, 0),
+                     mouse_scroll_is_consumed(&ms, 0, 0, kCGMomentumScrollPhaseContinue),
+                     !mouse_scroll_is_consumed(&ms, 0, kCGScrollPhaseBegan, 0),
+                     !mouse_scroll_is_consumed(&ms, MOUSE_MOD_ALT, kCGScrollPhaseChanged, 0));
+}
+
 ANGRY_TEST(populatesMouseWindowInfoCalculatingDeltasAndFlags) {
     struct window win = { .frame = {{ 120, 160 }, { 800, 600 }} };
     struct mouse_state ms = { .window = &win, .window_frame = {{ 100, 150 }, { 750, 600 }} };

@@ -491,7 +491,7 @@ out:
 //
 #define SA_PAYLOAD_SPACE(fixed) (SA_SOCKET_BUFF_LEN - (int)(sizeof(int16_t) + 1) - (int)(fixed))
 #define SA_SWAP_PROXY_MAX_COUNT SA_PAYLOAD_SPACE(sizeof(int)) / (int)(2 * sizeof(uint32_t))
-#define SA_LIST_SLIDE_MAX_COUNT SA_PAYLOAD_SPACE(sizeof(uint32_t) + sizeof(float) + sizeof(int)) / (int)sizeof(struct sa_window_slide)
+#define SA_LIST_SLIDE_SPACE SA_PAYLOAD_SPACE(sizeof(uint32_t) + 2 * sizeof(int))
 #define SA_ORDER_IN_MAX_COUNT SA_PAYLOAD_SPACE(sizeof(int)) / (int)sizeof(uint32_t)
 #define SA_LIST_TO_SPACE_MAX_COUNT SA_PAYLOAD_SPACE(sizeof(uint64_t) + sizeof(int)) / (int)sizeof(uint32_t)
 
@@ -515,11 +515,12 @@ static bool scripting_addition_send_bytes(char *bytes, int length)
     return result;
 }
 
-bool scripting_addition_focus_space(uint64_t sid, float duration)
+bool scripting_addition_focus_space(uint64_t sid, float duration, int type)
 {
     sa_payload_init();
     pack(sid);
     pack(duration);
+    pack(type);
     return sa_payload_send(SA_OPCODE_SPACE_FOCUS);
 }
 
@@ -585,25 +586,35 @@ bool scripting_addition_move_window(uint32_t wid, int x, int y)
     return sa_payload_send(SA_OPCODE_WINDOW_MOVE);
 }
 
-bool scripting_addition_slide_window_list(uint32_t did, float duration, struct sa_window_slide *window_list, int window_count)
+//
+// NOTE: orders windows as they start to move. All of the order changes at once, but it can be seen a few milliseconds
+// after the moves (WINDOW_HELD_MS).
+//
+bool scripting_addition_slide_window_list(uint32_t did, struct window_order *order_list, int order_count, struct window_slide *window_list, int window_count)
 {
-    bool result = true;
-    int start = 0;
-
     do {
-        int count = min(window_count - start, SA_LIST_SLIDE_MAX_COUNT);
+        int orders = min(order_count, SA_LIST_SLIDE_SPACE / (int)sizeof(struct window_order));
+        int slides = min(window_count, (SA_LIST_SLIDE_SPACE - orders * (int)sizeof(struct window_order)) / (int)sizeof(struct window_slide));
+
         sa_payload_init();
         pack(did);
-        pack(duration);
-        pack(count);
-        for (int i = start; i < start + count; ++i) {
+        pack(orders);
+        pack(slides);
+        for (int i = 0; i < orders; ++i) {
+            pack(order_list[i]);
+        }
+        for (int i = 0; i < slides; ++i) {
             pack(window_list[i]);
         }
-        result &= (sa_payload_send(SA_OPCODE_WINDOW_LIST_SLIDE));
-        start += count;
-    } while (start < window_count);
+        if (!(sa_payload_send(SA_OPCODE_WINDOW_LIST_SLIDE))) return false;
 
-    return result;
+        order_list   += orders;
+        order_count  -= orders;
+        window_list  += slides;
+        window_count -= slides;
+    } while (order_count || window_count);
+
+    return true;
 }
 
 bool scripting_addition_stop_window_slide(uint32_t wid)
@@ -783,6 +794,6 @@ bool scripting_addition_move_window_to_space(uint64_t sid, uint32_t wid)
 #undef sa_payload_send
 #undef SA_PAYLOAD_SPACE
 #undef SA_SWAP_PROXY_MAX_COUNT
-#undef SA_LIST_SLIDE_MAX_COUNT
+#undef SA_LIST_SLIDE_SPACE
 #undef SA_ORDER_IN_MAX_COUNT
 #undef SA_LIST_TO_SPACE_MAX_COUNT

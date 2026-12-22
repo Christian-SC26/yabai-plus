@@ -64,11 +64,14 @@ extern bool g_verbose;
 #define COMMAND_CONFIG_SCROLL_COLUMN_WIDTH   "scroll_column_width"
 #define COMMAND_CONFIG_SCROLL_PEEK_WIDTH     "scroll_peek_width"
 #define COMMAND_CONFIG_LAYOUT_ANIMATION_DURATION "layout_animation_duration"
+#define COMMAND_CONFIG_SPACE_ANIMATION       "space_animation"
 #define COMMAND_CONFIG_SPACE_ANIMATION_DURATION "space_animation_duration"
 #define COMMAND_CONFIG_SCROLL_REVERSED       "scroll_reversed"
 #define COMMAND_CONFIG_ACCORDION_RIBBON_WIDTH "accordion_ribbon_width"
 #define COMMAND_CONFIG_AUTO_BALANCE          "auto_balance"
 #define COMMAND_CONFIG_MOUSE_MOD             "mouse_modifier"
+#define COMMAND_CONFIG_MOUSE_SCROLL_MOD      "mouse_scroll_modifier"
+#define COMMAND_CONFIG_MOUSE_SCROLL_SNAP     "mouse_scroll_snap"
 #define COMMAND_CONFIG_MOUSE_ACTION1         "mouse_action1"
 #define COMMAND_CONFIG_MOUSE_ACTION2         "mouse_action2"
 #define COMMAND_CONFIG_MOUSE_DROP_ACTION     "mouse_drop_action"
@@ -104,6 +107,8 @@ extern bool g_verbose;
 #define ARGUMENT_CONFIG_LAYOUT_FLOAT          "float"
 #define ARGUMENT_CONFIG_LAYOUT_SCROLL         "scroll"
 #define ARGUMENT_CONFIG_LAYOUT_ACCORDION      "accordion"
+#define ARGUMENT_CONFIG_SPACE_ANIMATION_SLIDE "slide"
+#define ARGUMENT_CONFIG_SPACE_ANIMATION_FADE  "fade"
 #define ARGUMENT_CONFIG_SPLIT_TYPE_Y          "vertical"
 #define ARGUMENT_CONFIG_SPLIT_TYPE_X          "horizontal"
 #define ARGUMENT_CONFIG_SPLIT_TYPE_AUTO       "auto"
@@ -113,6 +118,7 @@ extern bool g_verbose;
 #define ARGUMENT_CONFIG_SPLIT_ALGO_SPIRAL     "spiral"
 #define ARGUMENT_CONFIG_SPLIT_ALGO_DWINDLE    "dwindle"
 #define ARGUMENT_CONFIG_SPLIT_ALGO_GOLDEN     "golden"
+#define ARGUMENT_CONFIG_MOUSE_MOD_NONE        "none"
 #define ARGUMENT_CONFIG_MOUSE_MOD_ALT         "alt"
 #define ARGUMENT_CONFIG_MOUSE_MOD_SHIFT       "shift"
 #define ARGUMENT_CONFIG_MOUSE_MOD_CMD         "cmd"
@@ -220,6 +226,8 @@ extern bool g_verbose;
 #define ARGUMENT_WINDOW_TOGGLE_SPLIT    "split"
 #define ARGUMENT_WINDOW_TOGGLE_PARENT   "zoom-parent"
 #define ARGUMENT_WINDOW_TOGGLE_FULLSC   "zoom-fullscreen"
+#define ARGUMENT_WINDOW_TOGGLE_PEEK     "zoom-peek"
+#define ARGUMENT_WINDOW_TOGGLE_COLUMN   "column"
 #define ARGUMENT_WINDOW_TOGGLE_WINDOWED "windowed-fullscreen"
 #define ARGUMENT_WINDOW_TOGGLE_NATIVE   "native-fullscreen"
 #define ARGUMENT_WINDOW_TOGGLE_REAL     "real-fullscreen"
@@ -1964,6 +1972,17 @@ static void handle_domain_config(FILE *rsp, struct token domain, char *message)
             } else {
                 daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.token.length, value.token.text, command.length, command.text, domain.length, domain.text);
             }
+        } else if (token_equals(command, COMMAND_CONFIG_SPACE_ANIMATION)) {
+            struct token value = get_token(&message);
+            if (!token_is_valid(value)) {
+                fprintf(rsp, "%s\n", space_animation_type_str[g_space_manager.space_animation]);
+            } else if (token_equals(value, ARGUMENT_CONFIG_SPACE_ANIMATION_SLIDE)) {
+                g_space_manager.space_animation = SPACE_ANIMATION_SLIDE;
+            } else if (token_equals(value, ARGUMENT_CONFIG_SPACE_ANIMATION_FADE)) {
+                g_space_manager.space_animation = SPACE_ANIMATION_FADE;
+            } else {
+                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
+            }
         } else if (token_equals(command, COMMAND_CONFIG_SPACE_ANIMATION_DURATION)) {
             struct token_value value = token_to_value(get_token(&message));
             if (value.type == TOKEN_TYPE_INVALID) {
@@ -2023,6 +2042,36 @@ static void handle_domain_config(FILE *rsp, struct token domain, char *message)
                 g_mouse_state.modifier = MOUSE_MOD_CTRL;
             } else if (token_equals(value, ARGUMENT_CONFIG_MOUSE_MOD_FN)) {
                 g_mouse_state.modifier = MOUSE_MOD_FN;
+            } else {
+                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
+            }
+        } else if (token_equals(command, COMMAND_CONFIG_MOUSE_SCROLL_MOD)) {
+            struct token value = get_token(&message);
+            if (!token_is_valid(value)) {
+                fprintf(rsp, "%s\n", mouse_mod_str[g_mouse_state.scroll_modifier]);
+            } else if (token_equals(value, ARGUMENT_CONFIG_MOUSE_MOD_NONE)) {
+                window_manager_set_mouse_scroll_modifier(&g_window_manager, MOUSE_MOD_NONE);
+            } else if (token_equals(value, ARGUMENT_CONFIG_MOUSE_MOD_ALT)) {
+                window_manager_set_mouse_scroll_modifier(&g_window_manager, MOUSE_MOD_ALT);
+            } else if (token_equals(value, ARGUMENT_CONFIG_MOUSE_MOD_SHIFT)) {
+                window_manager_set_mouse_scroll_modifier(&g_window_manager, MOUSE_MOD_SHIFT);
+            } else if (token_equals(value, ARGUMENT_CONFIG_MOUSE_MOD_CMD)) {
+                window_manager_set_mouse_scroll_modifier(&g_window_manager, MOUSE_MOD_CMD);
+            } else if (token_equals(value, ARGUMENT_CONFIG_MOUSE_MOD_CTRL)) {
+                window_manager_set_mouse_scroll_modifier(&g_window_manager, MOUSE_MOD_CTRL);
+            } else if (token_equals(value, ARGUMENT_CONFIG_MOUSE_MOD_FN)) {
+                window_manager_set_mouse_scroll_modifier(&g_window_manager, MOUSE_MOD_FN);
+            } else {
+                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
+            }
+        } else if (token_equals(command, COMMAND_CONFIG_MOUSE_SCROLL_SNAP)) {
+            struct token value = get_token(&message);
+            if (!token_is_valid(value)) {
+                fprintf(rsp, "%s\n", bool_str[g_window_manager.mouse_scroll_snap]);
+            } else if (token_equals(value, ARGUMENT_COMMON_VAL_OFF)) {
+                g_window_manager.mouse_scroll_snap = false;
+            } else if (token_equals(value, ARGUMENT_COMMON_VAL_ON)) {
+                g_window_manager.mouse_scroll_snap = true;
             } else {
                 daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
             }
@@ -2766,9 +2815,9 @@ static void handle_domain_window(FILE *rsp, struct token domain, char *message)
             if (selector.did_parse && selector.window) {
                 enum window_op_error result = window_manager_warp_window(&g_space_manager, &g_window_manager, acting_window, selector.window);
                 if (result == WINDOW_OP_ERROR_INVALID_SRC_VIEW) {
-                    daemon_fail(rsp, "the acting window is not within a bsp space.\n");
+                    daemon_fail(rsp, "the acting window is not within a bsp or scroll space.\n");
                 } else if (result == WINDOW_OP_ERROR_INVALID_DST_VIEW) {
-                    daemon_fail(rsp, "the selected window is not within a bsp space.\n");
+                    daemon_fail(rsp, "the selected window is not within a bsp space, or not in the same scroll space.\n");
                 } else if (result == WINDOW_OP_ERROR_INVALID_SRC_NODE) {
                     daemon_fail(rsp, "the acting window is not managed.\n");
                 } else if (result == WINDOW_OP_ERROR_INVALID_DST_NODE) {
@@ -2895,6 +2944,18 @@ static void handle_domain_window(FILE *rsp, struct token domain, char *message)
                     window_manager_toggle_window_zoom_fullscreen(&g_window_manager, acting_window);
                 } else {
                     daemon_fail(rsp, "could not locate the window to act on!\n");
+                }
+            } else if (token_equals(value, ARGUMENT_WINDOW_TOGGLE_PEEK)) {
+                if (!acting_window) {
+                    daemon_fail(rsp, "could not locate the window to act on!\n");
+                } else if (!window_manager_toggle_window_zoom_peek(&g_window_manager, acting_window)) {
+                    daemon_fail(rsp, "zoom-peek only applies to windows in the scroll layout.\n");
+                }
+            } else if (token_equals(value, ARGUMENT_WINDOW_TOGGLE_COLUMN)) {
+                if (!acting_window) {
+                    daemon_fail(rsp, "could not locate the window to act on!\n");
+                } else if (!window_manager_toggle_window_column(&g_window_manager, acting_window)) {
+                    daemon_fail(rsp, "column only applies to windows in the scroll layout.\n");
                 }
             } else if (token_equals(value, ARGUMENT_WINDOW_TOGGLE_WINDOWED)) {
                 if (acting_window) {

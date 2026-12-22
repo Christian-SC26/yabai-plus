@@ -88,11 +88,14 @@ static void window_did_receive_focus(struct window_manager *wm, struct mouse_sta
 
     window_manager_set_window_opacity(wm, window, wm->active_window_opacity);
 
-    if (wm->focused_window_id != window->id) {
-        if (ms->ffm_window_id != window->id) {
-            window_manager_center_mouse(wm, window);
-        }
+    struct view *view = window_manager_find_managed_window(wm, window);
+    bool is_linear = view && view_is_linear_layout(view);
+    bool center_mouse = wm->focused_window_id != window->id && ms->ffm_window_id != window->id;
 
+    // NOTE: the scroll and accordion layouts move the window now that it has focus, so the mouse waits for that.
+    if (center_mouse && !is_linear) window_manager_center_mouse(wm, window);
+
+    if (wm->focused_window_id != window->id) {
         wm->last_window_id = wm->focused_window_id;
     }
 
@@ -109,17 +112,19 @@ static void window_did_receive_focus(struct window_manager *wm, struct mouse_sta
         if (focused_node) stack_indicator_update(focused_view, focused_node);
     }
 
-    struct view *view = window_manager_find_managed_window(&g_window_manager, window);
     if (!view) return;
 
     //
     // NOTE: the scroll and accordion layouts depend on which window has focus. This runs for every way a
     // window gains it: activating an application whose focused window stays the same sends no WINDOW_FOCUSED.
+    // It can also run again for a window that has focus already, after the row was scrolled away from it.
     //
 
-    if (view_is_linear_layout(view)) {
+    if (is_linear) {
+        if (focused_window != window) view_scroll_follow_focus(view);
         view_update(view);
         view_flush(view);
+        if (center_mouse) window_manager_center_mouse(wm, window);
     }
 
     struct window_node *node = view_find_window_node(view, window->id);
@@ -1412,7 +1417,7 @@ static EVENT_HANDLER(WINDOW_MOVED)
     }
 
     // NOTE: scroll and accordion move windows step by step; where they end up is already known.
-    if (window_manager_is_window_sliding(window)) return;
+    if (window_manager_is_window_sliding(window->id)) return;
 
     CGPoint new_origin = window_ax_origin(window);
     if (CGPointEqualToPoint(new_origin, window->frame.origin)) {
@@ -2424,6 +2429,133 @@ out:
     CFRelease(context);
 }
 
+static struct view *mouse_scroll_view_at_point(CGPoint point)
+{
+    if (mission_control_is_active())                     return NULL;
+    if (g_mouse_state.current_action != MOUSE_MODE_NONE) return NULL;
+
+    uint32_t did = display_manager_point_display_id(point);
+    uint64_t sid = did ? display_space_id(did) : 0;
+    if (!sid || !space_is_user(sid)) return NULL;
+
+    struct view *view = space_manager_find_view(&g_space_manager, sid);
+    return view_is_linear_layout(view) ? view : NULL;
+}
+
+static int mouse_scroll_direction(struct view *view)
+{
+    bool is_vertical = __atomic_load_n(&g_mouse_state.scroll_is_vertical, __ATOMIC_ACQUIRE);
+    return view->layout == VIEW_SCROLL && is_vertical && g_window_manager.scroll_reversed ? -1 : 1;
+}
+
+//
+// NOTE: by one column, or in an accordion to the next window, which gains focus if the expanded one has it.
+//
+static void mouse_scroll_step(struct view *view, int count, bool can_slide)
+{
+    if (view->layout == VIEW_SCROLL) {
+        view_scroll_by(view, count);
+        view_flush(view);
+        return;
+    }
+
+    uint32_t window_id;
+    int index = view_accordion_step(view, count, &window_id);
+    struct window *window = window_manager_find_window(&g_window_manager, window_id);
+    if (!window || window_id == view->linear_window_id) return;
+
+    if (can_slide) {
+        // NOTE: puts the windows in the order they slide over each other in, where they are.
+        view_scroll_catch(view);
+        view_scroll_track(view, 0);
+        view_flush(view);
+
+        window_id = view_accordion_expand(view, index, 0);
+        view_flush(view);
+        if (window_id) window_manager_focus_window_without_raise(&window->application->psn, window_id);
+    } else if (view_find_window_node(view, g_window_manager.focused_window_id)) {
+        window_manager_focus_window_with_raise(&window->application->psn, window_id, window->ref);
+    } else {
+        view_accordion_expand(view, index, 0);
+        view_flush(view);
+    }
+}
+
+static EVENT_HANDLER(MOUSE_SCROLLED)
+{
+    CGPoint point = CGEventGetLocation(context);
+    debug("%s: %.2f, %.2f, %d\n", __FUNCTION__, point.x, point.y, param1);
+
+    struct view *view = mouse_scroll_view_at_point(point);
+    if (view) {
+        bool can_slide = view_scroll_can_track(view) && scripting_addition_slide_window_list(0, NULL, 0, NULL, 0);
+        mouse_scroll_step(view, param1 * mouse_scroll_direction(view), can_slide);
+    }
+
+    CFRelease(context);
+}
+
+//
+// NOTE: only the scripting-addition can move windows as fast as the fingers do. Without it the row goes by one column at
+// a time.
+//
+static EVENT_HANDLER(MOUSE_SCROLL_TRACKED)
+{
+    static uint64_t sid;
+    static bool is_moved;
+    static bool is_stepped;
+
+    if (param1 == MOUSE_SCROLL_BEGAN) {
+        CGPoint point = CGEventGetLocation(context);
+        debug("%s: %.2f, %.2f\n", __FUNCTION__, point.x, point.y);
+        CFRelease(context);
+
+        struct view *view = mouse_scroll_view_at_point(point);
+        sid = view ? view->sid : 0;
+        if (!view) return;
+
+        g_mouse_state.scroll_distance = 0.0f;
+        is_stepped = !view_scroll_can_track(view) || !scripting_addition_slide_window_list(0, NULL, 0, NULL, 0);
+        is_moved   = !is_stepped && view_scroll_catch(view);
+        if (is_moved) view_flush(view);
+        return;
+    }
+
+    int delta = 0;
+    if (param1 == MOUSE_SCROLL_MOVED) {
+        __atomic_store_n(&g_mouse_state.scroll_pending, false, __ATOMIC_RELEASE);
+        delta = __atomic_exchange_n(&g_mouse_state.scroll_pending_delta, 0, __ATOMIC_ACQ_REL);
+    }
+
+    struct view *view = sid ? space_manager_find_view(&g_space_manager, sid) : NULL;
+    if (!view || !view_is_linear_layout(view)) return;
+    delta *= mouse_scroll_direction(view);
+
+    if (param1 == MOUSE_SCROLL_ENDED) {
+        float velocity = (float)(intptr_t) context * mouse_scroll_direction(view);
+        debug("%s: ended with %.0f points per second\n", __FUNCTION__, velocity);
+
+        sid = 0;
+        if (!is_moved) return;
+        uint32_t window_id = view_scroll_settle(view, velocity);
+        view_flush(view);
+
+        struct window *window = window_id ? window_manager_find_window(&g_window_manager, window_id) : NULL;
+        if (window) window_manager_focus_window_without_raise(&window->application->psn, window_id);
+        return;
+    } else if (is_stepped) {
+        int columns = mouse_scroll_columns(&g_mouse_state, delta, true);
+        if (columns) mouse_scroll_step(view, columns, false);
+        return;
+    } else {
+        if (!delta) return;
+        is_moved = true;
+        view_scroll_track(view, delta);
+    }
+
+    view_flush(view);
+}
+
 static EVENT_HANDLER(MOUSE_MOVED)
 {
     if (g_window_manager.ffm_mode == FFM_DISABLED) goto out;
@@ -2434,6 +2566,12 @@ static EVENT_HANDLER(MOUSE_MOVED)
     uint64_t last_gesture_time = __atomic_load_n(&__last_gesture_time, __ATOMIC_RELAXED);
     float dt = ((float) read_os_timer() - last_gesture_time) * (1000.0f / (float)read_os_freq());
     if (dt < 1250.0f) goto out;
+
+    //
+    // NOTE: the window that gained focus is still on its way to the mouse (mouse_follows_focus), and the one that is there
+    // now would take focus back.
+    //
+    if (window_manager_is_window_sliding(g_window_manager.focused_window_id)) goto out;
 
     CGPoint point = CGEventGetLocation(context);
 
@@ -3061,7 +3199,8 @@ void event_loop_post(struct event_loop *event_loop, enum event_type type, void *
 
     if (!event_loop_take_slot(event_loop)) {
         debug("%s: event queue is full, dropping event %d..\n", __FUNCTION__, type);
-        if (context && (type == MOUSE_DOWN || type == MOUSE_UP || type == MOUSE_DRAGGED || type == MOUSE_MOVED)) CFRelease(context);
+        if (context && (type == MOUSE_DOWN || type == MOUSE_UP || type == MOUSE_DRAGGED || type == MOUSE_MOVED || type == MOUSE_SCROLLED ||
+                        (type == MOUSE_SCROLL_TRACKED && param1 == MOUSE_SCROLL_BEGAN))) CFRelease(context);
         else if (context && type == RFS_LOAD_RESULT) free(context);
         return;
     }

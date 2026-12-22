@@ -282,6 +282,157 @@ ANGRY_TEST(scrollsFocusedColumnIntoView)
                      first_x == -505.0f);
 }
 
+ANGRY_TEST(tellsWindowPulledToDisplayEdgeFromMovedWindow)
+{
+    CGRect bounds = CGRectMake(1800, 0, 1000, 800);
+    CGRect left   = CGRectMake(1800, 64, 500, 700);
+    CGRect right  = CGRectMake(2300, 64, 500, 700);
+    CGRect middle = CGRectMake(1950, 64, 500, 700);
+
+    ANGRY_ASSERT_ALL("only a window that was past an edge of the display and is now exactly at it was pulled back",
+                     is_pulled_to_display_edge(bounds, 1400, left),
+                     is_pulled_to_display_edge(bounds, 2700, right),
+                     !is_pulled_to_display_edge(bounds, 1400, right),
+                     !is_pulled_to_display_edge(bounds, 1400, middle),
+                     !is_pulled_to_display_edge(bounds, 1824, left));
+}
+
+ANGRY_TEST(movesScrollColumnsAlongWithFingers)
+{
+    struct angry_three_columns cols;
+    angry_three_columns_begin(&cols, VIEW_SCROLL);
+    cols.view.scroll_offset = 0;
+
+    uint32_t saved_focus = g_window_manager.focused_window_id;
+    g_window_manager.focused_window_id = 8101;
+
+    view_scroll_track(&cols.view, 120);
+    window_node_update(&cols.view, &cols.root);
+    float first_x = cols.first.area.x, second_x = cols.second.area.x;
+
+    view_scroll_track(&cols.view, 5000);
+    float end_offset = cols.view.scroll_offset;
+
+    g_window_manager.focused_window_id = saved_focus;
+
+    ANGRY_ASSERT_ALL("the row must follow the fingers, not the focused column, and stop at its end",
+                     first_x == -120.0f,
+                     second_x == 385.0f,
+                     end_offset == 505.0f);
+}
+
+ANGRY_TEST(settlesScrollColumnsAtNearestColumnOrNextOneAfterFlick)
+{
+    struct angry_three_columns cols;
+    angry_three_columns_begin(&cols, VIEW_SCROLL);
+
+    bool saved_snap = g_window_manager.mouse_scroll_snap;
+    g_window_manager.mouse_scroll_snap = true;
+
+    cols.view.scroll_offset = 0;
+    view_scroll_track(&cols.view, 120);
+    view_scroll_settle(&cols.view, 0);
+    float back_offset = cols.view.scroll_offset;
+
+    view_scroll_track(&cols.view, 300);
+    view_scroll_settle(&cols.view, 0);
+    float near_offset = cols.view.scroll_offset;
+
+    view_scroll_track(&cols.view, -20);
+    view_scroll_settle(&cols.view, -400);
+    float flick_offset = cols.view.scroll_offset;
+    g_window_manager.mouse_scroll_snap = saved_snap;
+
+    ANGRY_ASSERT_ALL("the row must come to rest at the start of a column",
+                     back_offset == 0.0f,
+                     near_offset == 505.0f,
+                     flick_offset == 0.0f);
+}
+
+ANGRY_TEST(movesNextAccordionWindowUpAlongWithFingers)
+{
+    struct angry_three_columns cols;
+    angry_three_columns_begin(&cols, VIEW_ACCORDION);
+    uint32_t saved_focus = g_window_manager.focused_window_id;
+    g_window_manager.focused_window_id = 8101;
+
+    window_node_update(&cols.view, &cols.root);
+    float second_down = cols.second.placed.y, third_down = cols.third.placed.y;
+
+    view_scroll_catch(&cols.view);
+    view_scroll_track(&cols.view, 100);
+    float second_y = cols.second.placed.y, third_y = cols.third.placed.y;
+    uint32_t first_below = cols.first.order_below;
+
+    uint32_t back_id = view_scroll_settle(&cols.view, 0);
+    float second_back = cols.second.placed.y;
+
+    g_window_manager.focused_window_id = saved_focus;
+
+    ANGRY_ASSERT_ALL("only the next window must move up over the expanded one, and go back if it did not get far",
+                     second_y == second_down - 100.0f,
+                     third_y == third_down,
+                     first_below == 8102,
+                     back_id == 0,
+                     second_back == second_down);
+}
+
+ANGRY_TEST(expandsAccordionWindowScrolledToBeforeItHasFocus)
+{
+    struct angry_three_columns cols;
+    angry_three_columns_begin(&cols, VIEW_ACCORDION);
+    uint32_t saved_focus = g_window_manager.focused_window_id;
+    g_window_manager.focused_window_id = 8101;
+
+    window_node_update(&cols.view, &cols.root);
+    view_scroll_catch(&cols.view);
+    view_scroll_track(&cols.view, 40);
+    uint32_t next_id = view_scroll_settle(&cols.view, 400);
+    float third_down = cols.third.placed.y;
+    float second_up  = cols.second.placed.y;
+
+    window_node_update(&cols.view, &cols.root);
+    float second_kept = cols.second.placed.y;
+
+    g_window_manager.focused_window_id = 8102;
+    window_node_update(&cols.view, &cols.root);
+    float second_focused = cols.second.placed.y, third_focused = cols.third.placed.y;
+
+    g_window_manager.focused_window_id = saved_focus;
+
+    ANGRY_ASSERT_ALL("a flick must expand the next window, and focus arriving later must change nothing",
+                     next_id == 8102,
+                     second_up < third_down,
+                     second_kept == second_up,
+                     second_focused == second_up,
+                     third_focused == third_down);
+}
+
+ANGRY_TEST(leavesScrollColumnsWhereTheyRollToWithoutSnap)
+{
+    struct angry_three_columns cols;
+    angry_three_columns_begin(&cols, VIEW_SCROLL);
+    bool saved_snap = g_window_manager.mouse_scroll_snap;
+    g_window_manager.mouse_scroll_snap = false;
+
+    cols.view.scroll_offset = 0;
+    view_scroll_track(&cols.view, 120);
+    view_scroll_settle(&cols.view, 0);
+    float rest_offset = cols.view.scroll_offset;
+
+    view_scroll_settle(&cols.view, 500);
+    float roll_offset = cols.view.scroll_offset;
+
+    view_scroll_settle(&cols.view, 9000);
+    float end_offset = cols.view.scroll_offset;
+    g_window_manager.mouse_scroll_snap = saved_snap;
+
+    ANGRY_ASSERT_ALL("without mouse_scroll_snap the row must stay where it stops, but not go past its end",
+                     rest_offset == 120.0f,
+                     roll_offset == 270.0f,
+                     end_offset == 505.0f);
+}
+
 ANGRY_TEST(clampsScrollOffsetPastFirstAndLastColumn)
 {
     struct angry_three_columns cols;
@@ -356,35 +507,278 @@ ANGRY_TEST(clampsOversizedAccordionRibbonToFitAllWindows)
                      third.h == 196.0f);
 }
 
-ANGRY_TEST(zoomedLinearWindowCoversLayoutWhileItHasFocus)
+ANGRY_TEST(zoomedAccordionWindowCoversLayoutWhileItHasFocus)
 {
-    enum view_type layouts[] = { VIEW_SCROLL, VIEW_ACCORDION };
+    struct angry_three_columns cols;
+    angry_three_columns_begin(&cols, VIEW_ACCORDION);
     uint32_t saved_focus = g_window_manager.focused_window_id;
-    bool covers = true, stays = true, returns = true, others = true;
+    cols.first.zoom = &cols.root;
 
-    for (int i = 0; i < 2; ++i) {
-        struct angry_three_columns cols;
-        angry_three_columns_begin(&cols, layouts[i]);
-        cols.first.zoom = &cols.root;
+    g_window_manager.focused_window_id = 8101;
+    window_node_update(&cols.view, &cols.root);
+    bool covers = cols.first.is_zoomed && cols.first.placed.w == 1000.0f && cols.first.placed.h == 600.0f;
+    bool others = !cols.second.is_zoomed && !cols.third.is_zoomed;
 
-        g_window_manager.focused_window_id = 8101;
-        window_node_update(&cols.view, &cols.root);
-        covers &= cols.first.is_zoomed && cols.first.placed.w == 1000.0f && cols.first.placed.h == 600.0f;
-        others &= !cols.second.is_zoomed && !cols.third.is_zoomed;
+    g_window_manager.focused_window_id = 8199;
+    window_node_update(&cols.view, &cols.root);
+    bool stays = cols.first.is_zoomed;
 
-        g_window_manager.focused_window_id = 8199;
-        window_node_update(&cols.view, &cols.root);
-        stays &= cols.first.is_zoomed;
-
-        g_window_manager.focused_window_id = 8102;
-        window_node_update(&cols.view, &cols.root);
-        returns &= !cols.first.is_zoomed && !(cols.first.placed.w == 1000.0f && cols.first.placed.h == 600.0f);
-    }
+    g_window_manager.focused_window_id = 8102;
+    window_node_update(&cols.view, &cols.root);
+    bool returns = !cols.first.is_zoomed && !(cols.first.placed.w == 1000.0f && cols.first.placed.h == 600.0f);
 
     g_window_manager.focused_window_id = saved_focus;
 
-    ANGRY_ASSERT_ALL("expected a zoomed window to cover a scroll or accordion layout until another window of it gains focus",
+    ANGRY_ASSERT_ALL("expected a zoomed window to cover an accordion until another window of it gains focus",
                      covers, others, stays, returns);
+}
+
+ANGRY_TEST(zoomedScrollColumnFillsLayoutAndMovesOthersAside)
+{
+    struct angry_three_columns cols;
+    angry_three_columns_begin(&cols, VIEW_SCROLL);
+    uint32_t saved_focus = g_window_manager.focused_window_id;
+    float saved_width = g_window_manager.scroll_column_width;
+    g_window_manager.scroll_column_width = 0.5f;
+    g_window_manager.scroll_peek_width = 20;
+    cols.second.zoom = &cols.root;
+
+    g_window_manager.focused_window_id = 8102;
+    window_node_update(&cols.view, &cols.root);
+    bool fills = cols.second.placed.x == 0.0f && cols.second.placed.w == 1000.0f && !cols.second.is_zoomed;
+    bool aside = cols.first.area.x + cols.first.area.w == -10.0f && cols.third.area.x == 1010.0f;
+
+    g_window_manager.focused_window_id = 8101;
+    window_node_update(&cols.view, &cols.root);
+    bool keeps_width = cols.second.area.w == 1000.0f && cols.second.area.x > 0.0f;
+
+    view_scroll_by(&cols.view, 1);
+    float scrolled_x = cols.second.area.x;
+
+    cols.second.zoom = NULL;
+    window_node_update(&cols.view, &cols.root);
+    bool returns = cols.second.area.w == cols.first.area.w;
+
+    g_window_manager.focused_window_id = saved_focus;
+    g_window_manager.scroll_column_width = saved_width;
+    g_window_manager.scroll_peek_width = 0;
+
+    ANGRY_ASSERT_ALL("expected a zoomed column to be as wide as the layout, with or without focus, until the zoom ends",
+                     fills, aside, keeps_width, scrolled_x == 0.0f, returns);
+}
+
+ANGRY_TEST(peekZoomLeavesRoomForNextScrollColumnsAndRestoresWidth)
+{
+    struct angry_three_columns cols;
+    angry_three_columns_begin(&cols, VIEW_SCROLL);
+    uint32_t saved_focus = g_window_manager.focused_window_id;
+    struct window second = { .id = 8102, .column_width = 0.3f };
+    table_add(&g_window_manager.window, &second.id, &second);
+    g_window_manager.scroll_peek_width = 20;
+    g_window_manager.focused_window_id = 8102;
+
+    view_scroll_toggle_zoom_peek(&cols.second);
+    window_node_update(&cols.view, &cols.root);
+    float x = cols.second.area.x, w = cols.second.area.w;
+
+    cols.second.zoom = &cols.root;
+    view_scroll_toggle_zoom_peek(&cols.second);
+    bool replaces_fullscreen = !cols.second.zoom && second.is_zoom_peek && second.column_width == 1.0f;
+
+    view_scroll_toggle_zoom_peek(&cols.second);
+    bool restores = !second.is_zoom_peek && second.column_width == 0.3f;
+
+    table_remove(&g_window_manager.window, &second.id);
+    g_window_manager.focused_window_id = saved_focus;
+    g_window_manager.scroll_peek_width = 0;
+
+    ANGRY_ASSERT_ALL("expected zoom-peek to leave the peek width and the gap at both sides and to go back to the width from before",
+                     x == 30.0f, w == 940.0f, replaces_fullscreen, restores);
+}
+
+struct angry_scroll_windows
+{
+    struct angry_three_columns cols;
+    struct window window[3];
+    uint32_t saved_focus;
+    float saved_width;
+};
+
+static void angry_scroll_windows_begin(struct angry_scroll_windows *test)
+{
+    angry_three_columns_begin(&test->cols, VIEW_SCROLL);
+    test->saved_focus = g_window_manager.focused_window_id;
+    test->saved_width = g_window_manager.scroll_column_width;
+    g_window_manager.scroll_column_width = 0.5f;
+    g_window_manager.focused_window_id = 8101;
+
+    for (int i = 0; i < 3; ++i) {
+        test->window[i] = (struct window) { .id = 8101 + i };
+        table_add(&g_window_manager.window, &test->window[i].id, &test->window[i]);
+    }
+    window_node_update(&test->cols.view, &test->cols.root);
+}
+
+static void angry_scroll_windows_end(struct angry_scroll_windows *test)
+{
+    for (int i = 0; i < 3; ++i) table_remove(&g_window_manager.window, &test->window[i].id);
+    g_window_manager.focused_window_id = test->saved_focus;
+    g_window_manager.scroll_column_width = test->saved_width;
+}
+
+ANGRY_TEST(joinsWindowsIntoOneScrollColumnFromTopToBottom)
+{
+    struct angry_scroll_windows test;
+    angry_scroll_windows_begin(&test);
+
+    // NOTE: 8103 goes below 8101, so 8102 becomes the last column.
+    view_scroll_join_column(&test.cols.view, 8103, 8101, false);
+    window_node_update(&test.cols.view, &test.cols.root);
+    struct area upper = test.cols.first.area, lower = test.cols.second.area, other = test.cols.third.area;
+    bool in_order = test.cols.first.window_order[0] == 8101 && test.cols.second.window_order[0] == 8103 && test.cols.third.window_order[0] == 8102;
+
+    angry_scroll_windows_end(&test);
+
+    ANGRY_ASSERT_ALL("expected the joined window below the other one, with half of the height and the same width",
+                     in_order,
+                     upper.x == lower.x && upper.w == 495.0f && lower.w == 495.0f,
+                     upper.y == 0.0f && upper.h == 295.0f,
+                     lower.y == 305.0f && lower.h == 295.0f,
+                     other.x == upper.x + 505.0f && other.h == 600.0f);
+}
+
+ANGRY_TEST(togglesScrollWindowOutOfColumnAndBackIn)
+{
+    struct angry_scroll_windows test;
+    angry_scroll_windows_begin(&test);
+
+    view_scroll_toggle_column(&test.cols.view, 8102);
+    window_node_update(&test.cols.view, &test.cols.root);
+    bool joined = test.cols.first.area.x == test.cols.second.area.x && test.cols.second.area.y > 0.0f;
+
+    // NOTE: the upper window leaves to the right of the column, and the lower one is alone then.
+    view_scroll_toggle_column(&test.cols.view, 8101);
+    window_node_update(&test.cols.view, &test.cols.root);
+    bool left = test.cols.first.window_order[0] == 8102 && test.cols.second.window_order[0] == 8101 &&
+                test.cols.first.area.h == 600.0f && test.cols.second.area.h == 600.0f && test.cols.second.area.x > test.cols.first.area.x;
+    bool forgot = !test.window[0].column_id && !test.window[1].column_id;
+
+    angry_scroll_windows_end(&test);
+
+    ANGRY_ASSERT_ALL("expected a window to join the column before it and to get its own back, leaving nothing behind", joined, left, forgot);
+}
+
+ANGRY_TEST(resizesRowsOfScrollColumnAgainstEachOther)
+{
+    struct angry_scroll_windows test;
+    angry_scroll_windows_begin(&test);
+    view_scroll_join_column(&test.cols.view, 8102, 8101, false);
+    window_node_update(&test.cols.view, &test.cols.root);
+
+    bool resized = view_scroll_resize_row(&test.cols.first, 100, false);
+    window_node_update(&test.cols.view, &test.cols.root);
+    float upper_h = test.cols.first.area.h, lower_h = test.cols.second.area.h;
+    bool alone = view_scroll_resize_row(&test.cols.third, 100, false);
+
+    test.window[1].learned_min_size.height = 400;
+    window_node_update(&test.cols.view, &test.cols.root);
+    float min_h = test.cols.second.area.h, rest_h = test.cols.first.area.h;
+
+    angry_scroll_windows_end(&test);
+
+    ANGRY_ASSERT_ALL("expected the height to come from the other window, but not below its min height",
+                     resized, !alone, upper_h == 395.0f, lower_h == 195.0f, min_h == 400.0f, rest_h == 190.0f);
+}
+
+ANGRY_TEST(swapsScrollWindowsButNotTheirColumns)
+{
+    struct angry_scroll_windows test;
+    angry_scroll_windows_begin(&test);
+    view_scroll_join_column(&test.cols.view, 8102, 8101, false);
+    test.window[2].column_width = 0.3f;
+
+    view_scroll_swap_places(&test.cols.second, &test.cols.third);
+    window_node_update(&test.cols.view, &test.cols.root);
+    bool swapped = test.cols.second.window_order[0] == 8103 && test.cols.third.window_order[0] == 8102;
+    bool shares  = test.cols.first.area.x == test.cols.second.area.x && test.cols.second.area.h == 295.0f && test.cols.third.area.h == 600.0f;
+    float shared_w = test.cols.first.area.w, other_w = test.cols.third.area.w;
+
+    angry_scroll_windows_end(&test);
+
+    ANGRY_ASSERT_ALL("expected the window from the other column in the place of the swapped one, and both columns as they were",
+                     swapped, shares, shared_w == 495.0f, other_w < 300.0f);
+}
+
+ANGRY_TEST(ordersScrollColumnThatComesIntoViewBelowOnesThatWereInView)
+{
+    struct angry_scroll_windows test;
+    angry_scroll_windows_begin(&test);
+    test.cols.view.scroll_in_view[0] = 8103;
+    test.cols.view.scroll_in_view[1] = 8102;
+    test.cols.view.scroll_in_view_count = 2;
+    test.cols.view.ordered_window_id = 8101;
+
+    // NOTE: 8101 has focus and is back in view, 8103 is not in view anymore.
+    test.cols.third.area.x = 1010; test.cols.third.placed.x = 505;
+    test.cols.second.area.x = test.cols.second.placed.x = 505;
+    test.cols.first.area.x = test.cols.first.placed.x = 0;
+
+    uint32_t window_list[SCROLL_MAX_COLUMNS_IN_VIEW];
+    int count = view_scroll_columns_in_view(&test.cols.view, window_list, array_count(window_list));
+
+    angry_scroll_windows_end(&test);
+
+    ANGRY_ASSERT_ALL("expected the column that was in view above the one that comes into view", count == 2, window_list[0] == 8102, window_list[1] == 8101);
+}
+
+ANGRY_TEST(keepsScrollOffsetOnUpdateUntilFocusIsFollowedAgain)
+{
+    struct angry_scroll_windows test;
+    angry_scroll_windows_begin(&test);
+    view_scroll_by(&test.cols.view, 1);
+    float scrolled = test.cols.view.scroll_offset;
+
+    window_node_update(&test.cols.view, &test.cols.root);
+    float updated = test.cols.view.scroll_offset;
+
+    view_scroll_follow_focus(&test.cols.view);
+    window_node_update(&test.cols.view, &test.cols.root);
+    float followed = test.cols.view.scroll_offset;
+
+    angry_scroll_windows_end(&test);
+
+    ANGRY_ASSERT_ALL("expected an update to leave the row where it was scrolled to, and to bring the focused window back only when asked", scrolled > 0.0f, updated == scrolled, followed == 0.0f);
+}
+
+ANGRY_TEST(tellsWhereScrolledWindowIsGoingToBe)
+{
+    struct angry_scroll_windows test;
+    angry_scroll_windows_begin(&test);
+    table_add(&g_window_manager.managed_window, &test.window[2].id, &test.cols.view);
+    test.window[2].frame = CGRectMake(1010, 0, 495, 600);
+
+    g_window_manager.focused_window_id = 8103;
+    window_node_update(&test.cols.view, &test.cols.root);
+    CGRect frame = window_manager_layout_frame(&g_window_manager, &test.window[2]);
+
+    table_remove(&g_window_manager.managed_window, &test.window[2].id);
+    angry_scroll_windows_end(&test);
+
+    ANGRY_ASSERT(CGRectEqualToRect(frame, CGRectMake(505, 0, 495, 600)), "expected the place in the layout, not the frame from before it was scrolled into view");
+}
+
+ANGRY_TEST(doesNotReuniteScrollColumnThatWasSplitByAnotherWindow)
+{
+    struct angry_scroll_windows test;
+    angry_scroll_windows_begin(&test);
+    test.window[0].column_id = test.window[2].column_id = 77;
+
+    window_node_update(&test.cols.view, &test.cols.root);
+    bool forgot = !test.window[0].column_id && !test.window[2].column_id;
+
+    angry_scroll_windows_end(&test);
+
+    ANGRY_ASSERT(forgot, "expected windows that are no longer next to each other to be columns of their own");
 }
 
 ANGRY_TEST(keepsScrollOffsetWhenFocusLeavesLayout)
@@ -570,7 +964,7 @@ ANGRY_TEST(keepsScrollColumnsOffDisplayAtTheLeft)
     view_scroll_park(&cols.view, (struct view_neighbors) { .left = true });
 
     ANGRY_ASSERT_ALL("expected the column past the left edge to be placed behind the outermost one in view",
-                     cols.first.placed.x == 0.0f,
+                     cols.first.placed.x == -246.0f,
                      !cols.first.is_parked,
                      cols.first.order_below == 8102,
                      cols.second.order_below == 0 && cols.third.order_below == 0);
@@ -584,26 +978,90 @@ ANGRY_TEST(showsNextScrollColumnBelowTheOneInViewNextToDisplay)
     int saved_peek    = g_window_manager.scroll_peek_width;
     float saved_width = g_window_manager.scroll_column_width;
     g_window_manager.scroll_peek_width = 24;
-    g_window_manager.scroll_column_width = 0.66f;
+    g_window_manager.scroll_column_width = 0.9f;
 
     cols.view.scroll_offset = 0;
     view_scroll_apply(&cols.view, view_scroll_band(&cols.view), (struct view_neighbors) { .right = true });
     bool right = cols.first.placed.x == 0.0f &&
-                 cols.second.placed.x + cols.second.placed.w == 1000.0f &&
+                 cols.second.placed.x + 0.5f * cols.second.placed.w < 1000.0f &&
+                 cols.second.placed.x + 0.5f * cols.second.placed.w >= 998.0f &&
                  cols.second.order_below == 8101 && cols.third.order_below == 8102;
     float strip = 1000.0f - (cols.first.placed.x + cols.first.placed.w);
 
     cols.view.scroll_offset = 10000;
     view_scroll_apply(&cols.view, view_scroll_band(&cols.view), (struct view_neighbors) { .left = true });
     bool left = cols.third.placed.x + cols.third.placed.w == 1000.0f &&
-                cols.second.placed.x == 0.0f && cols.first.placed.x == 0.0f &&
+                cols.second.placed.x + 0.5f * cols.second.placed.w > 0.0f &&
+                cols.second.placed.x + 0.5f * cols.second.placed.w <= 2.0f &&
+                cols.first.placed.x == cols.second.placed.x &&
                 cols.second.order_below == 8103 && cols.first.order_below == 8102;
 
     g_window_manager.scroll_peek_width = saved_peek;
     g_window_manager.scroll_column_width = saved_width;
 
-    ANGRY_ASSERT_ALL("expected the next column to stop at the edge with a display next to it and show from below the one in view",
-                     right, left, strip > 300.0f);
+    ANGRY_ASSERT_ALL("expected the next column to stop with half of it past the edge with a display next to it and show from below the one in view",
+                     right, left, strip > 100.0f);
+}
+
+ANGRY_TEST(keepsWindowOnItsDisplayWhileItsSizeChanges)
+{
+    struct window_slide slide = { .min_w = 1000, .max_w = 1000, .is_bounded = true, .min_center = -INFINITY, .max_center = 1800 };
+    float same    = window_slide_bound_x(&slide, 1600, 1000);
+    float shrinks = window_slide_bound_x(&slide, 1600, 1700);
+    float grows   = window_slide_bound_x(&slide, 1600, 600);
+
+    slide.max_w = 1700;
+    float asked = window_slide_bound_x(&slide, 1600, 1000);
+
+    slide.min_center = 0;
+    slide.max_center = INFINITY;
+    float left = window_slide_bound_x(&slide, -900, 600);
+
+    slide.is_bounded = false;
+    ANGRY_ASSERT_ALL("expected a window that changes its size to keep its center on the display with the old and the new one",
+                     same == 1299.0f,
+                     shrinks == 949.0f,
+                     grows == 1299.0f,
+                     asked == 949.0f,
+                     left == -299.0f,
+                     window_slide_bound_x(&slide, 1600, 1000) == 1600.0f);
+}
+
+ANGRY_TEST(coversWideScrollColumnThatIsNotNext)
+{
+    struct angry_three_columns cols;
+    angry_three_columns_begin(&cols, VIEW_SCROLL);
+
+    // NOTE: a wide column in view and a narrow one at the edge, then the next one and one further away.
+    struct window_node fourth = { .parent = &cols.third, .window_count = 1, .window_order = { 8104 }, .window_list = { 8104 } };
+    struct window_node next   = { .parent = &cols.third, .window_count = 1, .window_order = { 8103 }, .window_list = { 8103 } };
+    cols.third = (struct window_node) { .parent = &cols.root, .left = &next, .right = &fourth };
+
+    cols.first.area  = (struct area) {    0, 0, 790, 600 };
+    cols.second.area = (struct area) {  800, 0, 200, 600 };
+    next.area        = (struct area) { 1010, 0, 300, 600 };
+    fourth.area      = (struct area) { 1320, 0, 700, 600 };
+
+    struct window_node *leaves[] = { &cols.first, &cols.second, &next, &fourth };
+    for (int i = 0; i < 4; ++i) view_place_node(leaves[i], leaves[i]->area);
+    view_scroll_park(&cols.view, (struct view_neighbors) { .right = true });
+
+    bool covered = next.placed.x == 849.0f && !next.is_parked &&
+                   fourth.placed.x == 0.0f && fourth.is_parked && fourth.parked_x == 649.0f &&
+                   fourth.order_below == 8103;
+
+    // NOTE: none is wide enough, and the first one reaches the other edge.
+    cols.first.area = (struct area) { -10, 0, 600, 600 };
+    for (int i = 0; i < 4; ++i) view_place_node(leaves[i], leaves[i]->area);
+    view_scroll_park(&cols.view, (struct view_neighbors) { .right = true });
+    bool opposite = fourth.placed.x + 700.0f == 590.0f && fourth.is_parked && fourth.parked_x == 649.0f;
+
+    for (int i = 0; i < 4; ++i) view_place_node(leaves[i], leaves[i]->area);
+    view_scroll_park(&cols.view, (struct view_neighbors) { .left = true, .right = true });
+    bool stopped = fourth.placed.x == 649.0f && !fourth.is_parked;
+
+    ANGRY_ASSERT_ALL("expected a wide column behind the next one to be covered, or else to go past an edge without a display",
+                     covered, opposite, stopped);
 }
 
 ANGRY_TEST(keepsScrollColumnsOffDisplayAtTheRight)
@@ -621,7 +1079,7 @@ ANGRY_TEST(keepsScrollColumnsOffDisplayAtTheRight)
     view_scroll_park(&cols.view, (struct view_neighbors) { .right = true });
 
     ANGRY_ASSERT_ALL("expected the column past the right edge to be placed behind the outermost one in view",
-                     cols.third.placed.x == 505.0f,
+                     cols.third.placed.x == 751.0f,
                      cols.third.order_below == 8102,
                      cols.third.is_order_forward,
                      cols.first.order_below == 0 && cols.second.order_below == 0);

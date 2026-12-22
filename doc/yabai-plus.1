@@ -446,6 +446,24 @@ Specify the size distribution when a window is split.
 Keyboard modifier used for moving and resizing windows.
 .RE
 .sp
+\fBmouse_scroll_modifier\fP [\fInone|cmd|alt|shift|ctrl|fn\fP]
+.RS 4
+Keyboard modifier that is held to scroll the columns of the scroll layout with the mouse wheel or the trackpad, without changing focus. In the accordion layout it moves on to the next window, which gains focus.
+.br
+On a trackpad the columns move along with the fingers and come to rest at the nearest one, which needs System Integrity Protection to be partially disabled. Otherwise, and with a mouse wheel, they move by one column at a time.
+.br
+Scrolls the space below the cursor. Applications do not receive scrolling while the modifier is held, also on spaces with another layout.
+.br
+Default: \fInone\fP.
+.RE
+.sp
+\fBmouse_scroll_snap\fP [\fIon|off\fP]
+.RS 4
+Whether columns that were scrolled with \fImouse_scroll_modifier\fP on a trackpad come to rest at the start of a column (\fIon\fP) or wherever they stop (\fIoff\fP). The accordion layout always comes to rest at a window. Columns go back to a full column when focus changes.
+.br
+Default: \fIon\fP.
+.RE
+.sp
 \fBmouse_action1\fP [\fImove|resize\fP]
 .RS 4
 Action performed when pressing \fImouse_modifier\fP + \fIbutton1\fP.
@@ -473,7 +491,7 @@ Default: \fIon\fP.
 .RS 4
 Set the layout of the selected space.
 .br
-\fIscroll\fP: Lay out windows as horizontal columns whose width is \fBscroll_column_width\fP, scrolling to keep the focused column visible. Columns outside of the visible part are kept behind the outermost visible one. At an edge with another display next to it, the next column stops at the edge and shows from below the visible one.
+\fIscroll\fP: Lay out windows as horizontal columns whose width is \fBscroll_column_width\fP, scrolling to keep the focused column visible. Columns outside of the visible part are kept behind the outermost visible one. At an edge with another display next to it, a column goes past the edge by half of its width at most, and the next one shows from below the visible one.
 .br
 \fIaccordion\fP: Give the focused window the full height and collapse the other windows into \fBaccordion_ribbon_width\fP ribbons.
 .RE
@@ -527,9 +545,20 @@ Duration of the movement of windows in the scroll and accordion layouts, in seco
 System Integrity Protection must be partially disabled. Default: 0.2.
 .RE
 .sp
+\fBspace_animation\fP [\fIslide|fade\fP]
+.RS 4
+How a space gives way to the next when yabai\-plus focuses a space. Needs \fBspace_animation_duration\fP above 0.0.
+.br
+\fIslide\fP: The spaces move sideways, like the swipe of macOS.
+.br
+\fIfade\fP: The focused space fades in over the previous one.
+.br
+Default: \fIslide\fP.
+.RE
+.sp
 \fBspace_animation_duration\fP [\fI<floating point number>\fP]
 .RS 4
-Duration of the slide from one space to the next when yabai\-plus focuses a space, in seconds. 0.0 turns it off.
+Duration of the animation from one space to the next when yabai\-plus focuses a space, in seconds. 0.0 turns it off.
 .br
 System Integrity Protection must be partially disabled. Default: 0.0.
 .RE
@@ -842,6 +871,8 @@ Swap position of the selected window and the given window.
 \fB\-\-warp\fP \fI<WINDOW_SEL>\fP
 .RS 4
 Re\-insert the selected window, splitting the given window.
+.br
+In the scroll layout, move the selected window into the column of the given window, below it.
 .RE
 .sp
 \fB\-\-stack\fP \fI<WINDOW_SEL>\fP
@@ -876,7 +907,7 @@ Resize the selected window by moving the given handle \fIdx\fP pixels horizontal
 .br
 If handle is \fIabs\fP the new size will be \fIdx\fP width and \fIdy\fP height and cannot be used on managed windows, except in the scroll layout.
 .br
-In the scroll layout this changes the width of the column and moves the other columns over; the height can not be changed.
+In the scroll layout this changes the width of the column and moves the other columns over. The height can only be changed in a column of several windows.
 .RE
 .sp
 \fB\-\-ratio\fP \fIrel|abs:<dr>\fP
@@ -886,11 +917,15 @@ If type is \fIrel\fP the split ratio of the selected window is changed by \fIdr\
 A positive/negative delta will increase/decrease the size of the left\-child.
 .RE
 .sp
-\fB\-\-toggle\fP \fIfloat|sticky|pip|shadow|split|zoom\-parent|zoom\-fullscreen|windowed\-fullscreen|native\-fullscreen|real\-fullscreen|expose|<LABEL>\fP
+\fB\-\-toggle\fP \fIfloat|sticky|pip|shadow|split|zoom\-parent|zoom\-fullscreen|zoom\-peek|column|windowed\-fullscreen|native\-fullscreen|real\-fullscreen|expose|<LABEL>\fP
 .RS 4
 Toggle the given property of the selected window.
 .br
-\fIzoom\-fullscreen\fP makes the window cover the whole layout. In the scroll and accordion layouts it does so while it is the last focused window of the layout, and takes its own place when another one gains focus. \fIzoom\-parent\fP only applies to the bsp layout.
+\fIzoom\-fullscreen\fP makes the window cover the whole layout. In the scroll layout its column becomes as wide as the layout and the other columns move aside, until it is toggled again, resized, or \fBspace \-\-balance\fP is used. In the accordion layout it covers the layout while it is the last focused window of it, and takes its own place when another one gains focus. \fIzoom\-parent\fP only applies to the bsp layout.
+.br
+\fIzoom\-peek\fP is like zoom\-fullscreen in the scroll layout, but leaves \fBscroll_peek_width\fP at both sides where the next columns show. It only applies to the scroll layout.
+.br
+\fIcolumn\fP moves the window into the column before it, below the windows there, or gives it a column of its own again. The first window joins the next column. It only applies to the scroll layout.
 .br
 \fIreal\-fullscreen\fP stretches the window across its whole display, menu bar and notch included, on the space it is on. yabai\-plus loads real\-fullscreen into the app first (see \-\-load\-rfs); apps whose signature uses library\-validation refuse it unless the boot\-args contain amfi_get_out_of_my_way=1. Once loaded, the green button and ctrl+cmd+f toggle it as well. A managed window in real\-fullscreen is no longer managed until it leaves.
 .br

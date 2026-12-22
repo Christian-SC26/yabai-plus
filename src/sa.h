@@ -14,11 +14,11 @@ int scripting_addition_uninstall(void);
 
 bool scripting_addition_create_space(uint64_t sid);
 bool scripting_addition_destroy_space(uint64_t sid);
-bool scripting_addition_focus_space(uint64_t sid, float duration);
+bool scripting_addition_focus_space(uint64_t sid, float duration, int type);
 bool scripting_addition_move_space_to_display(uint64_t src_sid, uint64_t dst_sid, uint64_t src_prev_sid, bool focus);
 bool scripting_addition_move_space_after_space(uint64_t src_sid, uint64_t dst_sid, bool focus);
 bool scripting_addition_move_window(uint32_t wid, int x, int y);
-bool scripting_addition_slide_window_list(uint32_t did, float duration, struct sa_window_slide *window_list, int window_count);
+bool scripting_addition_slide_window_list(uint32_t did, struct window_order *order_list, int order_count, struct window_slide *window_list, int window_count);
 bool scripting_addition_stop_window_slide(uint32_t wid);
 bool scripting_addition_set_opacity(uint32_t wid, float opacity, float duration);
 bool scripting_addition_set_layer(uint32_t wid, int layer);

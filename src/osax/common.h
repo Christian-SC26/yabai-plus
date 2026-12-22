@@ -1,6 +1,8 @@
 #ifndef SA_COMMON_H
 #define SA_COMMON_H
 
+#include <math.h>
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "../names.h"
@@ -8,7 +10,7 @@
 #define SA_SOCKET_PATH_FMT "/tmp/" YABAI_NAME "-sa_%s.socket"
 #define SA_SOCKET_BUFF_LEN 0x1000
 
-#define OSAX_VERSION                "3.1.0"
+#define OSAX_VERSION                "3.2.0"
 
 #define OSAX_ATTRIB_DOCK_SPACES     0x01
 #define OSAX_ATTRIB_DPPM            0x02
@@ -53,18 +55,53 @@ enum sa_opcode
     SA_OPCODE_WINDOW_SLIDE_STOP     = 0x15,
 };
 
-//
-// NOTE: a window goes from (from_x, from_y), or from where it is if it slides already, to (to_x, to_y). It is then
-// placed at (end_x, end_y). With is_jump it is placed there right away.
-//
+enum space_animation_type
+{
+    SPACE_ANIMATION_SLIDE           = 0,
+    SPACE_ANIMATION_FADE            = 1,
+};
 
-struct sa_window_slide
+struct window_order
 {
     uint32_t wid;
-    uint32_t is_jump;
+    int order; // 1 = above, -1 = below
+    uint32_t other_wid;
+};
+
+//
+// NOTE: scroll and accordion. A window goes from (from_x, from_y), or from where it is if it slides already, to
+// (to_x, to_y). It is then placed at (end_x, end_y), which only differs for a column that is parked once it is out of
+// view.
+//
+
+struct window_slide
+{
+    uint32_t wid;
+    bool is_jump;    // goes to its place without sliding
+    bool is_held;    // stays at to_x and to_y for the duration, then jumps to end_x and end_y
+    bool is_rolling; // starts at the speed of the fingers that let go of it (spring_roll)
     float from_x, from_y;
     float to_x, to_y;
     float end_x, end_y;
+    float w, h;
+    float duration; // in seconds, layout_animation_duration if 0
+
+    // NOTE: the center must stay between these if is_bounded (window_slide_bound_x), at every width the window can have.
+    bool is_bounded;
+    float min_center, max_center;
+    float min_w, max_w;
 };
+
+//
+// NOTE: a window that gets another size takes a moment to do so, and macOS goes by the size it has. Its center has to
+// stay on the display with either one, or it is moved to the space of the display next to it.
+//
+static inline float window_slide_bound_x(struct window_slide *slide, float x, float current_w)
+{
+    if (!slide->is_bounded) return x;
+    x = fminf(x, floorf(slide->max_center - 0.5f * fmaxf(slide->max_w, current_w)) - 1.0f);
+    x = fmaxf(x, ceilf(slide->min_center - 0.5f * fminf(slide->min_w, current_w)) + 1.0f);
+    return x;
+}
 
 #endif

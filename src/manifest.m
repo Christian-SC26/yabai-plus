@@ -58,6 +58,7 @@
 #include "misc/service.h"
 
 #include "osax/common.h"
+#include "osax/spring.h"
 
 #include "view.h"
 #include "sa.h"

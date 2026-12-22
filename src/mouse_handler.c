@@ -1,4 +1,5 @@
 extern struct event_loop g_event_loop;
+extern struct window_manager g_window_manager;
 extern volatile bool __pending_gesture;
 extern volatile uint64_t __last_gesture_time;
 
@@ -13,6 +14,109 @@ static inline uint8_t mouse_mod_from_cgflags(uint32_t cgflags)
     if ((cgflags & kCGEventFlagMaskSecondaryFn) == kCGEventFlagMaskSecondaryFn) flags |= MOUSE_MOD_FN;
 
     return flags;
+}
+
+//
+// NOTE: a trackpad scrolls in phases, followed by momentum once the fingers are lifted. What the modifier was at the
+// start holds until the end, so that the application never gets a part of a gesture. A wheel has no phases.
+//
+static bool mouse_scroll_is_consumed(struct mouse_state *mouse_state, uint8_t mod, int64_t phase, int64_t momentum_phase)
+{
+    bool starts = !momentum_phase && (!phase || phase == kCGScrollPhaseBegan || phase == kCGScrollPhaseMayBegin);
+
+    if (starts) {
+        mouse_state->scroll_consumed = mod == mouse_state->scroll_modifier;
+        if (phase) mouse_state->scroll_distance = 0.0f;
+    }
+
+    return mouse_state->scroll_consumed;
+}
+
+//
+// NOTE: how far to scroll, down or to the right if positive. The event loop turns this around for vertical scrolling if
+// the columns are reversed: down goes to the next column, which is the one to the left then.
+//
+static float mouse_scroll_delta(struct mouse_state *mouse_state, double dx, double dy, bool is_vertical)
+{
+    __atomic_store_n(&mouse_state->scroll_is_vertical, is_vertical, __ATOMIC_RELEASE);
+    return is_vertical ? -dy : -dx;
+}
+
+int mouse_scroll_columns(struct mouse_state *mouse_state, float delta, bool is_continuous)
+{
+    if (!is_continuous) return (delta > 0.0f) - (delta < 0.0f);
+
+    if (delta * mouse_state->scroll_distance < 0.0f) mouse_state->scroll_distance = 0.0f;
+    mouse_state->scroll_distance += delta;
+
+    int columns = mouse_state->scroll_distance / MOUSE_SCROLL_COLUMN_DISTANCE;
+    mouse_state->scroll_distance -= columns * MOUSE_SCROLL_COLUMN_DISTANCE;
+    return columns;
+}
+
+//
+// NOTE: in points per second, over about the last SCROLL_VELOCITY_SECONDS. Events can arrive several at once, so every
+// movement counts for what it adds instead of being divided by the time since the one before it.
+//
+#define SCROLL_VELOCITY_SECONDS 0.04f
+
+static float mouse_scroll_velocity(float velocity, float delta, float dt)
+{
+    return velocity * expf(-dt / SCROLL_VELOCITY_SECONDS) + delta / SCROLL_VELOCITY_SECONDS;
+}
+
+static float mouse_scroll_elapsed(struct mouse_state *mouse_state)
+{
+    uint64_t now = read_os_timer();
+    float result = (float)(now - mouse_state->scroll_time) / (float) read_os_freq();
+    mouse_state->scroll_time = now;
+    return result;
+}
+
+//
+// NOTE: a gesture moves the row along with the fingers. The movement adds up until the event loop gets to it, so there
+// is one event for it in the queue at most. What macOS adds after the fingers are lifted is not used: the row goes on
+// with the velocity it has by then, to the start of a column.
+//
+static void mouse_scroll_track_begin(struct mouse_state *mouse_state, CGEventRef event)
+{
+    if (mouse_state->scroll_tracked) return;
+
+    mouse_state->scroll_tracked  = true;
+    mouse_state->scroll_total_dx = 0.0f;
+    mouse_state->scroll_total_dy = 0.0f;
+    mouse_state->scroll_velocity = 0.0f;
+    mouse_state->scroll_time     = read_os_timer();
+    __atomic_store_n(&mouse_state->scroll_pending_delta, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&mouse_state->scroll_pending, false, __ATOMIC_RELEASE);
+    event_loop_post(&g_event_loop, MOUSE_SCROLL_TRACKED, (void *) CFRetain(event), MOUSE_SCROLL_BEGAN);
+}
+
+static void mouse_scroll_track(struct mouse_state *mouse_state, double dx, double dy)
+{
+    if (!mouse_state->scroll_tracked) return;
+
+    mouse_state->scroll_total_dx += fabs(dx);
+    mouse_state->scroll_total_dy += fabs(dy);
+    bool is_vertical = mouse_state->scroll_total_dy >= mouse_state->scroll_total_dx;
+
+    float delta = mouse_scroll_delta(mouse_state, dx, dy, is_vertical);
+    mouse_state->scroll_velocity = mouse_scroll_velocity(mouse_state->scroll_velocity, delta, mouse_scroll_elapsed(mouse_state));
+    if (!delta) return;
+
+    __atomic_add_fetch(&mouse_state->scroll_pending_delta, (int) delta, __ATOMIC_ACQ_REL);
+    if (!__atomic_exchange_n(&mouse_state->scroll_pending, true, __ATOMIC_ACQ_REL)) {
+        event_loop_post(&g_event_loop, MOUSE_SCROLL_TRACKED, NULL, MOUSE_SCROLL_MOVED);
+    }
+}
+
+static void mouse_scroll_track_end(struct mouse_state *mouse_state)
+{
+    if (!mouse_state->scroll_tracked) return;
+
+    mouse_state->scroll_tracked = false;
+    float velocity = mouse_scroll_velocity(mouse_state->scroll_velocity, 0.0f, mouse_scroll_elapsed(mouse_state));
+    event_loop_post(&g_event_loop, MOUSE_SCROLL_TRACKED, (void *)(intptr_t) velocity, MOUSE_SCROLL_ENDED);
 }
 
 //
@@ -102,6 +206,33 @@ static MOUSE_HANDLER(mouse_handler)
         if (mod == mouse_state->modifier) return event;
 
         event_loop_post(&g_event_loop, MOUSE_MOVED, (void *) CFRetain(event), mod);
+    } break;
+    case kCGEventScrollWheel: {
+        uint8_t mod = mouse_mod_from_cgflags(CGEventGetFlags(event));
+        int64_t phase = CGEventGetIntegerValueField(event, kCGScrollWheelEventScrollPhase);
+        int64_t momentum_phase = CGEventGetIntegerValueField(event, kCGScrollWheelEventMomentumPhase);
+        if (!mouse_scroll_is_consumed(mouse_state, mod, phase, momentum_phase)) {
+            mouse_scroll_track_end(mouse_state);
+            return event;
+        }
+        if (momentum_phase) return NULL;
+
+        // NOTE: a wheel that turns slowly moves by less than a line, which only the fixed point delta shows.
+        bool is_continuous = CGEventGetIntegerValueField(event, kCGScrollWheelEventIsContinuous);
+        double dx = CGEventGetDoubleValueField(event, is_continuous ? kCGScrollWheelEventPointDeltaAxis2 : kCGScrollWheelEventFixedPtDeltaAxis2);
+        double dy = CGEventGetDoubleValueField(event, is_continuous ? kCGScrollWheelEventPointDeltaAxis1 : kCGScrollWheelEventFixedPtDeltaAxis1);
+
+        if (phase) {
+            if (phase == kCGScrollPhaseBegan || phase == kCGScrollPhaseMayBegin) mouse_scroll_track_begin(mouse_state, event);
+            mouse_scroll_track(mouse_state, dx, dy);
+            if (phase == kCGScrollPhaseEnded || phase == kCGScrollPhaseCancelled) mouse_scroll_track_end(mouse_state);
+            return NULL;
+        }
+
+        float delta = mouse_scroll_delta(mouse_state, dx, dy, fabs(dy) >= fabs(dx));
+        int columns = mouse_scroll_columns(mouse_state, delta, is_continuous);
+        if (columns) event_loop_post(&g_event_loop, MOUSE_SCROLLED, (void *) CFRetain(event), columns);
+        return NULL;
     } break;
     case /* kCGSEventDockControl */ 30: {
         int type = CGEventGetIntegerValueField(event, /* kCGEventGestureHIDType */ 110);
@@ -233,7 +364,7 @@ void mouse_drop_action_swap(struct window_manager *wm, struct view *src_view, st
         dst_view->insertion_point = src_window->id;
     }
 
-    window_node_swap_window_list(src_node, dst_node);
+    view_scroll_swap_places(src_node, dst_node);
 
     if (src_view->sid != dst_view->sid) {
         for (int i = 0; i < src_node->window_count; ++i) {
@@ -265,8 +396,39 @@ void mouse_drop_action_swap(struct window_manager *wm, struct view *src_view, st
     if (dst_view != src_view) view_update_stack_indicators(dst_view);
 }
 
+//
+// NOTE: scroll. Dropped on the upper or lower part of a window it goes into the column of that one, above or below it, and
+// on the left or right part it gets a column of its own beside it.
+//
+static void mouse_drop_action_column(struct window_manager *wm, struct view *src_view, struct window *src_window, struct view *dst_view, struct window *dst_window, enum window_node_split split, enum window_node_child child)
+{
+    if (src_view != dst_view) {
+        space_manager_untile_window(src_view, src_window);
+        window_manager_remove_managed_window(wm, src_window->id);
+        window_manager_purify_window(wm, src_window);
+        view_add_window_node_with_insertion_point(dst_view, src_window, dst_window->id);
+        window_manager_add_managed_window(wm, src_window, dst_view);
+    }
+
+    bool before = child == CHILD_FIRST;
+    if (split == SPLIT_X) {
+        view_scroll_join_column(dst_view, src_window->id, dst_window->id, before);
+    } else {
+        // NOTE: the columns go from right to left if they are reversed.
+        view_scroll_leave_column(dst_view, src_window->id, dst_window->id, before != g_window_manager.scroll_reversed);
+    }
+
+    view_update(dst_view);
+    view_flush(dst_view);
+}
+
 void mouse_drop_action_warp(struct window_manager *wm, struct view *src_view, struct window_node *src_node, struct window *src_window, struct view *dst_view, struct window_node *dst_node, struct window *dst_window, enum window_node_split split, enum window_node_child child)
 {
+    if (dst_view->layout == VIEW_SCROLL) {
+        mouse_drop_action_column(wm, src_view, src_window, dst_view, dst_window, split, child);
+        return;
+    }
+
     if ((src_node->parent && dst_node->parent) &&
         (src_node->parent == dst_node->parent) &&
         (src_node->window_count == 1)) {
@@ -323,9 +485,12 @@ void mouse_drop_try_adjust_bsp_grid(struct window_manager *wm, struct view *view
     bool success = true;
 
     if (view->layout == VIEW_SCROLL) {
-        // NOTE: a column only has a width; the height of the window is put back.
-        success = info->changed_w &&
-                  window_manager_resize_window_relative(wm, window, info->changed_x ? HANDLE_LEFT : HANDLE_RIGHT, info->changed_x ? -info->dw : info->dw, 0, true) == WINDOW_OP_ERROR_SUCCESS;
+        // NOTE: the height of a window that is alone in its column is put back.
+        int direction = 0;
+        if (info->changed_w) direction |= info->changed_x ? HANDLE_LEFT : HANDLE_RIGHT;
+        if (info->changed_h) direction |= info->changed_y ? HANDLE_TOP : HANDLE_BOTTOM;
+        success = direction &&
+                  window_manager_resize_window_relative(wm, window, direction, info->changed_x ? -info->dw : info->dw, info->changed_y ? -info->dh : info->dh, true) == WINDOW_OP_ERROR_SUCCESS;
         goto end;
     }
 
@@ -362,6 +527,7 @@ end:
 void mouse_state_init(struct mouse_state *state)
 {
     state->modifier        = MOUSE_MOD_FN;
+    state->scroll_modifier = MOUSE_MOD_NONE;
     state->action1         = MOUSE_MODE_MOVE;
     state->action2         = MOUSE_MODE_RESIZE;
     state->drop_action     = MOUSE_MODE_SWAP;
@@ -441,7 +607,7 @@ bool mouse_handler_begin(struct mouse_state *mouse_state, uint32_t mask)
     if (!mouse_handler_unavailable) {
         mouse_handler_unavailable = true;
         warn("yabai-plus: could not create the mouse event tap (full Accessibility / System & App Protection Override access is required)! "
-             "running without mouse features (focus_follows_mouse, mouse_modifier actions); retrying every %.0fs..\n",
+             "running without mouse features (focus_follows_mouse, mouse_modifier actions, mouse_scroll_modifier); retrying every %.0fs..\n",
              MOUSE_HANDLER_RETRY_INTERVAL);
     }
 

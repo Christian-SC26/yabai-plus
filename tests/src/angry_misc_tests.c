@@ -691,7 +691,24 @@ ANGRY_TEST(reportsWindowAsSlidingUntilItsEnd)
     struct window done   = { .slide_end = read_os_timer() - 1 };
     struct window still  = { .slide_end = 0 };
     ANGRY_ASSERT_ALL("expected only a window whose slide has not ended to be sliding",
-                     window_manager_is_window_sliding(&moving),
-                     !window_manager_is_window_sliding(&done),
-                     !window_manager_is_window_sliding(&still));
+                     window_slides_within(&moving, 0),
+                     !window_slides_within(&done, 0),
+                     !window_slides_within(&still, 0));
+}
+
+ANGRY_TEST(rollsOnWithoutGettingFasterOrGoingTooFar)
+{
+    struct spring spring = {0};
+    double speed = 700.0, distance = 350.0, duration = SPRING_ROLL_SPEED * distance / speed;
+    spring_roll(&spring, 100.0, 100.0 + distance, duration);
+    bool starts_at_speed = fabs(spring.start_velocity - speed) < 0.001;
+    bool only_slows_down = true;
+    double last = speed;
+    for (double t = 0.0; t < duration; t += duration / 200.0) {
+        spring_advance(&spring, t, duration);
+        only_slows_down &= spring.velocity <= last + 0.001 && spring.velocity >= 0.0 && spring.x <= 100.0 + distance;
+        last = spring.velocity;
+    }
+    ANGRY_ASSERT_ALL("expected a flick to go on at the speed of the fingers and to slow down until its target",
+                     starts_at_speed, only_slows_down);
 }

@@ -76,6 +76,8 @@ extern uint64_t SLSSpaceCreate(int cid, int flags, CFDictionaryRef options);
 extern CGError SLSTransactionShowSpace(CFTypeRef transaction, uint64_t sid);
 extern CGError SLSTransactionHideSpace(CFTypeRef transaction, uint64_t sid);
 extern CGError SLSTransactionSetSpaceTransform(CFTypeRef transaction, uint64_t sid, int options, CGAffineTransform transform);
+extern CGError SLSGetWindowLevel(int cid, uint32_t wid, int *level);
+extern CGError SLSTransactionSetSpaceAlpha(CFTypeRef transaction, uint64_t sid, float alpha);
 extern CGError SLSTransactionMoveWindowWithGroup(CFTypeRef transaction, uint32_t wid, CGPoint point);
 extern CGError SLSTransactionOrderWindowGroup(CFTypeRef transaction, uint32_t wid, int order, uint32_t rel_wid);
 extern CGError SLSTransactionSetWindowSystemAlpha(CFTypeRef transaction, uint32_t wid, float alpha);
@@ -620,6 +622,8 @@ static void do_space_focus(char *message, char *end)
     unpack(dest_space_id);
     float duration = 0.0f;
     if (has_bytes(sizeof(float))) unpack(duration);
+    int type = SPACE_ANIMATION_SLIDE;
+    if (has_bytes(sizeof(int))) unpack(type);
 
     if (dest_space_id) {
         CFStringRef dest_display = SLSCopyManagedDisplayForSpace(SLSMainConnectionID(), dest_space_id);
@@ -641,9 +645,9 @@ static void do_space_focus(char *message, char *end)
 
                 if (display_space != nil) {
                     if (duration > 0.0f && animator.has_thread) {
-                        space_slide_to(dest_display, source_space_id, dest_space_id, duration);
+                        space_animation_to(dest_display, source_space_id, dest_space_id, duration, type);
                     } else {
-                        space_slide_stop();
+                        space_animation_stop();
                         NSArray *ns_source_space = @[ @(source_space_id) ];
                         NSArray *ns_dest_space = @[ @(dest_space_id) ];
                         SLSShowSpaces(SLSMainConnectionID(), (__bridge CFArrayRef) ns_dest_space);
@@ -720,24 +724,40 @@ static void do_window_move(char *message, char *end)
     [window_list release];
 }
 
+//
+// NOTE: SLSOrderWindow takes effect a few milliseconds later than a move that is sent after it, each call on its own. In a
+// transaction all windows change their order at once, but that can still be later than the moves.
+//
 static void do_window_list_slide(char *message, char *end)
 {
     uint32_t did;
-    float duration;
-    int count;
-    if (!has_bytes(sizeof(did) + sizeof(duration) + sizeof(count))) return;
+    int order_count, window_count;
+    if (!has_bytes(sizeof(did) + sizeof(order_count) + sizeof(window_count))) return;
     unpack(did);
-    unpack(duration);
-    unpack(count);
+    unpack(order_count);
+    unpack(window_count);
 
-    struct sa_window_slide list[SA_SOCKET_BUFF_LEN / sizeof(struct sa_window_slide)];
-    int length = 0;
-    while (length < count && has_bytes(sizeof(list[0]))) {
-        unpack(list[length]);
-        ++length;
+    pthread_mutex_lock(&animator.lock);
+    CFTypeRef transaction = SLSTransactionCreate(SLSMainConnectionID());
+
+    for (int i = 0; i < order_count; ++i) {
+        struct window_order order;
+        if (!has_bytes(sizeof(order))) break;
+        unpack(order);
+        if (order.wid) SLSTransactionOrderWindowGroup(transaction, order.wid, order.order, order.other_wid);
     }
 
-    window_slide_list_to(did, duration, list, length);
+    for (int i = 0; i < window_count; ++i) {
+        struct window_slide slide;
+        if (!has_bytes(sizeof(slide))) break;
+        unpack(slide);
+        if (slide.wid) moving_window_start(transaction, &slide);
+    }
+
+    SLSTransactionCommit(transaction, 0);
+    CFRelease(transaction);
+    if (moving_window_count) animator_wake(did);
+    pthread_mutex_unlock(&animator.lock);
 }
 
 static void do_window_slide_stop(char *message, char *end)
@@ -745,7 +765,7 @@ static void do_window_slide_stop(char *message, char *end)
     uint32_t wid;
     if (!has_bytes(sizeof(wid))) return;
     unpack(wid);
-    window_slide_stop(wid);
+    moving_window_stop(wid);
 }
 
 static void do_window_opacity(char *message, char *end)
@@ -1095,11 +1115,11 @@ static void handle_message(int sockfd, char *message, int length)
         do_space_create(message, end);
     } break;
     case SA_OPCODE_SPACE_DESTROY: {
-        space_slide_stop();
+        space_animation_stop();
         do_space_destroy(message, end);
     } break;
     case SA_OPCODE_SPACE_MOVE: {
-        space_slide_stop();
+        space_animation_stop();
         do_space_move(message, end);
     } break;
     case SA_OPCODE_WINDOW_MOVE: {

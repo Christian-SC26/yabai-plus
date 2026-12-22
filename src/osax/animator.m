@@ -26,166 +26,232 @@ static void animator_wake(uint32_t did)
 }
 
 //
-// NOTE: slides to another space by moving the spaces themselves. Everything on them moves along: windows with their
-// shadows, and the wallpaper. The spaces lie next to each other on a strip, and the display scrolls over it. A slide
-// that starts during another one goes on from where the strip is, at the speed it has, and all spaces stay shown until
-// it stops, so that no part of the display is left empty. The transform maps from the display to the space, so its
-// translation is negated; the Dock always passes 4 for the options.
+// NOTE: animates the switch to another space by changing the spaces themselves. Everything on them follows: windows with
+// their shadows, and the wallpaper. An animation that starts during another one goes on from what is on the display, and
+// all spaces stay shown until it stops, so that no part of the display is left empty.
 //
-// A window that is on both spaces has to stay in place, so it is also added to a space of our own that does not move.
+// slide: the spaces lie next to each other on a strip, and the display scrolls over it. The transform maps from the
+// display to the space, so its translation is negated; the Dock always passes 4 for the options.
 //
-#define SPACE_SLIDE_MAX         16
-#define SPACE_SLIDE_MAX_WINDOWS 64
+// fade: the spaces lie on top of each other, in the order of the array, and the lowest one is opaque. The spaces up to
+// the focused one fade in, and those above it fade out. Spaces with the same wallpaper have one window for it, which is on
+// one of them, and the others show a copy that follows the alpha of that space. So that space goes to the bottom, or the
+// wallpaper would turn black everywhere.
+//
+// A window that is on both spaces has to stay as it is, so it is also added to a space of our own above the others.
+//
+#define SPACE_ANIMATION_MAX         16
+#define SPACE_ANIMATION_MAX_WINDOWS 64
 
-struct space_slide
+struct space_animation
 {
     bool is_running;
+    int type;
     uint32_t did;
     int count;
-    uint64_t sid[SPACE_SLIDE_MAX];
-    double offset[SPACE_SLIDE_MAX];
+    uint64_t sid[SPACE_ANIMATION_MAX];
+    double offset[SPACE_ANIMATION_MAX];
+    double alpha[SPACE_ANIMATION_MAX];
+    double from_alpha[SPACE_ANIMATION_MAX];
     int window_count;
-    uint32_t window[SPACE_SLIDE_MAX_WINDOWS];
+    uint32_t window[SPACE_ANIMATION_MAX_WINDOWS];
     uint64_t still_sid;
     uint64_t dst_sid;
     struct spring x;
+    struct spring fade; // from 1 to 0, what is left of the way from from_alpha
     double duration;
     double start;
 };
 
-static struct space_slide space_slide;
+static struct space_animation space_animation;
 
-static void space_slide_transform(CFTypeRef transaction, uint64_t sid, double x)
+static void space_animation_transform(CFTypeRef transaction, uint64_t sid, double x)
 {
     SLSTransactionSetSpaceTransform(transaction, sid, 4, CGAffineTransformMakeTranslation(-x, 0));
 }
 
-static void space_slide_place(CFTypeRef transaction)
+static void space_animation_fade(CFTypeRef transaction, uint64_t sid, int level, double alpha)
 {
-    double x = round(space_slide.x.x);
-    for (int i = 0; i < space_slide.count; ++i) {
-        space_slide_transform(transaction, space_slide.sid[i], space_slide.offset[i] - x);
+    SLSTransactionSetSpaceAbsoluteLevel(transaction, sid, level);
+    SLSTransactionSetSpaceAlpha(transaction, sid, alpha);
+}
+
+static void space_animation_reset(CFTypeRef transaction, uint64_t sid)
+{
+    if (space_animation.type == SPACE_ANIMATION_FADE) {
+        space_animation_fade(transaction, sid, 0, 1.0);
+    } else {
+        space_animation_transform(transaction, sid, 0);
     }
 }
 
-static void space_slide_remove(CFTypeRef transaction, int index)
+static void space_animation_place(CFTypeRef transaction)
 {
-    SLSTransactionHideSpace(transaction, space_slide.sid[index]);
-    space_slide_transform(transaction, space_slide.sid[index], 0);
-    --space_slide.count;
-    space_slide.sid[index]    = space_slide.sid[space_slide.count];
-    space_slide.offset[index] = space_slide.offset[space_slide.count];
+    if (space_animation.type == SPACE_ANIMATION_FADE) {
+        for (int i = 0; i < space_animation.count; ++i) {
+            space_animation_fade(transaction, space_animation.sid[i], i, space_animation.alpha[i]);
+        }
+        return;
+    }
+
+    double x = round(space_animation.x.x);
+    for (int i = 0; i < space_animation.count; ++i) {
+        space_animation_transform(transaction, space_animation.sid[i], space_animation.offset[i] - x);
+    }
 }
 
-static void space_slide_finish(CFTypeRef transaction)
+static void space_animation_remove(CFTypeRef transaction, int index)
 {
-    for (int i = space_slide.count - 1; i >= 0; --i) {
-        if (space_slide.sid[i] != space_slide.dst_sid) space_slide_remove(transaction, i);
-    }
-    space_slide_transform(transaction, space_slide.dst_sid, 0);
-
-    for (int i = 0; i < space_slide.window_count; ++i) {
-        SLSTransactionRemoveWindowFromSpace(transaction, space_slide.window[i], space_slide.still_sid);
-    }
-    if (space_slide.window_count) SLSTransactionHideSpace(transaction, space_slide.still_sid);
-
-    space_slide.window_count = 0;
-    space_slide.count        = 0;
-    space_slide.x.velocity   = 0;
-    space_slide.is_running   = false;
+    SLSTransactionHideSpace(transaction, space_animation.sid[index]);
+    space_animation_reset(transaction, space_animation.sid[index]);
+    --space_animation.count;
+    space_animation.sid[index]    = space_animation.sid[space_animation.count];
+    space_animation.offset[index] = space_animation.offset[space_animation.count];
 }
 
-static int space_slide_find(uint64_t sid)
+static void space_animation_finish(CFTypeRef transaction)
 {
-    for (int i = 0; i < space_slide.count; ++i) {
-        if (space_slide.sid[i] == sid) return i;
+    for (int i = space_animation.count - 1; i >= 0; --i) {
+        if (space_animation.sid[i] != space_animation.dst_sid) space_animation_remove(transaction, i);
+    }
+    space_animation_reset(transaction, space_animation.dst_sid);
+
+    for (int i = 0; i < space_animation.window_count; ++i) {
+        SLSTransactionRemoveWindowFromSpace(transaction, space_animation.window[i], space_animation.still_sid);
+    }
+    if (space_animation.window_count) SLSTransactionHideSpace(transaction, space_animation.still_sid);
+
+    space_animation.window_count = 0;
+    space_animation.count        = 0;
+    space_animation.x.velocity   = 0;
+    space_animation.is_running   = false;
+}
+
+static int space_animation_find(uint64_t sid)
+{
+    for (int i = 0; i < space_animation.count; ++i) {
+        if (space_animation.sid[i] == sid) return i;
     }
 
     return -1;
 }
 
-static int space_slide_add(uint64_t sid, double offset)
+static int space_animation_add(uint64_t sid, double offset)
 {
-    space_slide.sid[space_slide.count]    = sid;
-    space_slide.offset[space_slide.count] = offset;
-    return space_slide.count++;
+    space_animation.sid[space_animation.count]    = sid;
+    space_animation.offset[space_animation.count] = offset;
+    space_animation.alpha[space_animation.count]  = space_animation.count ? 0.0 : 1.0;
+    return space_animation.count++;
 }
 
-static NSArray *space_slide_copy_windows(uint64_t sid)
+static NSArray *space_animation_copy_windows(uint64_t sid)
 {
     uint64_t set_tags = 0;
     uint64_t clear_tags = 0;
     return (__bridge NSArray *) SLSCopyWindowsWithOptionsAndTags(SLSMainConnectionID(), 0, (__bridge CFArrayRef) @[ @(sid) ], 0x7, &set_tags, &clear_tags);
 }
 
-static void space_slide_hold_shared_windows(CFTypeRef transaction, uint64_t src_sid, uint64_t dst_sid)
+static bool space_animation_has_wallpaper(uint64_t sid)
 {
-    NSArray *src_windows = space_slide_copy_windows(src_sid);
-    NSArray *dst_windows = space_slide_copy_windows(dst_sid);
+    bool result = false;
+    int wallpaper_level = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 2;
+    NSArray *windows = space_animation_copy_windows(sid);
+
+    for (NSNumber *window in windows) {
+        int level = 0;
+        SLSGetWindowLevel(SLSMainConnectionID(), [window unsignedIntValue], &level);
+        if (level == wallpaper_level) { result = true; break; }
+    }
+
+    [windows release];
+    return result;
+}
+
+static int space_animation_add_below(uint64_t sid)
+{
+    memmove(space_animation.sid + 1, space_animation.sid, space_animation.count * sizeof(space_animation.sid[0]));
+    memmove(space_animation.alpha + 1, space_animation.alpha, space_animation.count * sizeof(space_animation.alpha[0]));
+    space_animation.sid[0]   = sid;
+    space_animation.alpha[0] = 1.0;
+    ++space_animation.count;
+    return 0;
+}
+
+static void space_animation_hold_shared_windows(CFTypeRef transaction, uint64_t src_sid, uint64_t dst_sid)
+{
+    NSArray *src_windows = space_animation_copy_windows(src_sid);
+    NSArray *dst_windows = space_animation_copy_windows(dst_sid);
     NSSet *src_set = [NSSet setWithArray:src_windows ? src_windows : @[]];
 
     for (NSNumber *window in dst_windows) {
         if (![src_set containsObject:window]) continue;
-        if (space_slide.window_count == SPACE_SLIDE_MAX_WINDOWS) break;
+        if (space_animation.window_count == SPACE_ANIMATION_MAX_WINDOWS) break;
 
         uint32_t wid = [window unsignedIntValue];
         bool is_held = false;
-        for (int i = 0; i < space_slide.window_count; ++i) {
-            if (space_slide.window[i] == wid) is_held = true;
+        for (int i = 0; i < space_animation.window_count; ++i) {
+            if (space_animation.window[i] == wid) is_held = true;
         }
         if (is_held) continue;
 
-        if (!space_slide.still_sid) space_slide.still_sid = SLSSpaceCreate(SLSMainConnectionID(), 1, NULL);
-        if (!space_slide.still_sid) break;
+        if (!space_animation.still_sid) space_animation.still_sid = SLSSpaceCreate(SLSMainConnectionID(), 1, NULL);
+        if (!space_animation.still_sid) break;
 
-        if (!space_slide.window_count) {
-            SLSTransactionSetSpaceAbsoluteLevel(transaction, space_slide.still_sid, 1);
-            SLSTransactionShowSpace(transaction, space_slide.still_sid);
+        if (!space_animation.window_count) {
+            SLSTransactionSetSpaceAbsoluteLevel(transaction, space_animation.still_sid, SPACE_ANIMATION_MAX);
+            SLSTransactionShowSpace(transaction, space_animation.still_sid);
         }
-        SLSTransactionAddWindowToSpace(transaction, wid, space_slide.still_sid);
-        space_slide.window[space_slide.window_count++] = wid;
+        SLSTransactionAddWindowToSpace(transaction, wid, space_animation.still_sid);
+        space_animation.window[space_animation.window_count++] = wid;
     }
 
     [src_windows release];
     [dst_windows release];
 }
 
-static void space_slide_tick(CFTypeRef transaction, double time)
+static void space_animation_tick(CFTypeRef transaction, double time)
 {
     //
     // NOTE: changing the current space keeps the window server busy for a few frames. Ask it something and wait for
     // the answer before the clock starts, so that these frames are not skipped.
     //
-    if (!space_slide.start) {
+    if (!space_animation.start) {
         uint64_t set_tags = 0, clear_tags = 0;
-        CFArrayRef windows = SLSCopyWindowsWithOptionsAndTags(SLSMainConnectionID(), 0, (__bridge CFArrayRef) @[ @(space_slide.dst_sid) ], 0x2, &set_tags, &clear_tags);
+        CFArrayRef windows = SLSCopyWindowsWithOptionsAndTags(SLSMainConnectionID(), 0, (__bridge CFArrayRef) @[ @(space_animation.dst_sid) ], 0x2, &set_tags, &clear_tags);
         if (windows) CFRelease(windows);
-        space_slide.start = CACurrentMediaTime();
+        space_animation.start = CACurrentMediaTime();
     }
 
-    double t = time - space_slide.start;
-    spring_advance(&space_slide.x, t, space_slide.duration);
-
-    if (t < space_slide.duration) {
-        space_slide_place(transaction);
-    } else {
-        space_slide_finish(transaction);
+    double t = time - space_animation.start;
+    if (t >= space_animation.duration) {
+        space_animation_finish(transaction);
+        return;
     }
+
+    spring_advance(&space_animation.x, t, space_animation.duration);
+    spring_advance(&space_animation.fade, t, space_animation.duration);
+
+    int dst = space_animation_find(space_animation.dst_sid);
+    for (int i = 0; i < space_animation.count; ++i) {
+        double alpha = i <= dst ? 1.0 : 0.0;
+        space_animation.alpha[i] = alpha + (space_animation.from_alpha[i] - alpha) * space_animation.fade.x;
+    }
+    space_animation_place(transaction);
 }
 
-static void space_slide_stop(void)
+static void space_animation_stop(void)
 {
     pthread_mutex_lock(&animator.lock);
-    if (space_slide.is_running) {
+    if (space_animation.is_running) {
         CFTypeRef transaction = SLSTransactionCreate(SLSMainConnectionID());
-        space_slide_finish(transaction);
+        space_animation_finish(transaction);
         SLSTransactionCommit(transaction, 0);
         CFRelease(transaction);
     }
     pthread_mutex_unlock(&animator.lock);
 }
 
-static int space_slide_direction(uint64_t src_sid, uint64_t dst_sid)
+static int space_animation_direction(uint64_t src_sid, uint64_t dst_sid)
 {
     int result = 1;
     NSArray *displays = (__bridge NSArray *) SLSCopyManagedDisplaySpaces(SLSMainConnectionID());
@@ -203,7 +269,7 @@ out:
     return result;
 }
 
-static void space_slide_to(CFStringRef display_uuid, uint64_t src_sid, uint64_t dst_sid, double duration)
+static void space_animation_to(CFStringRef display_uuid, uint64_t src_sid, uint64_t dst_sid, double duration, int type)
 {
     CFUUIDRef uuid = CFUUIDCreateFromString(NULL, display_uuid);
     uint32_t did = uuid ? CGDisplayGetDisplayIDFromUUID(uuid) : 0;
@@ -214,34 +280,43 @@ static void space_slide_to(CFStringRef display_uuid, uint64_t src_sid, uint64_t 
     pthread_mutex_lock(&animator.lock);
     CFTypeRef transaction = SLSTransactionCreate(SLSMainConnectionID());
 
-    if (space_slide.is_running && (space_slide.did != did || space_slide.dst_sid != src_sid || space_slide.count == SPACE_SLIDE_MAX)) {
-        space_slide_finish(transaction);
+    if (space_animation.is_running && (space_animation.type != type || space_animation.did != did || space_animation.dst_sid != src_sid || space_animation.count == SPACE_ANIMATION_MAX)) {
+        space_animation_finish(transaction);
     }
 
-    int src = space_slide_find(src_sid);
+    space_animation.type = type;
+    int src = space_animation_find(src_sid);
     if (src == -1) {
-        space_slide.x.x = 0;
-        src = space_slide_add(src_sid, 0);
+        space_animation.x.x = 0;
+        src = space_animation_add(src_sid, 0);
     }
 
-    int dst = space_slide_find(dst_sid);
+    int dst = space_animation_find(dst_sid);
     if (dst == -1) {
-        double offset = space_slide.offset[src] + width * space_slide_direction(src_sid, dst_sid);
-        for (int i = space_slide.count - 1; i >= 0; --i) {
-            if (space_slide.offset[i] == offset) space_slide_remove(transaction, i);
+        double offset = space_animation.offset[src] + width * space_animation_direction(src_sid, dst_sid);
+        for (int i = space_animation.count - 1; type == SPACE_ANIMATION_SLIDE && i >= 0; --i) {
+            if (space_animation.offset[i] == offset) space_animation_remove(transaction, i);
         }
-        dst = space_slide_add(dst_sid, offset);
+
+        bool is_below = false;
+        if (type == SPACE_ANIMATION_FADE) {
+            @autoreleasepool { is_below = space_animation_has_wallpaper(dst_sid) && !space_animation_has_wallpaper(space_animation.sid[0]); }
+        }
+        dst = is_below ? space_animation_add_below(dst_sid) : space_animation_add(dst_sid, offset);
     }
 
-    space_slide.is_running = true;
-    space_slide.did        = did;
-    space_slide.dst_sid    = dst_sid;
-    space_slide.duration   = duration;
-    space_slide.start      = 0;
-    spring_start(&space_slide.x, space_slide.x.x, space_slide.offset[dst]);
+    space_animation.is_running    = true;
+    space_animation.did           = did;
+    space_animation.dst_sid       = dst_sid;
+    space_animation.duration      = duration;
+    space_animation.start         = 0;
+    space_animation.fade.velocity = 0;
+    spring_start(&space_animation.x, space_animation.x.x, space_animation.offset[dst]);
+    spring_start(&space_animation.fade, 1.0, 0.0);
+    memcpy(space_animation.from_alpha, space_animation.alpha, sizeof(space_animation.alpha));
 
-    @autoreleasepool { space_slide_hold_shared_windows(transaction, src_sid, dst_sid); }
-    space_slide_place(transaction);
+    @autoreleasepool { space_animation_hold_shared_windows(transaction, src_sid, dst_sid); }
+    space_animation_place(transaction);
     SLSTransactionShowSpace(transaction, dst_sid);
     SLSTransactionCommit(transaction, 0);
     CFRelease(transaction);
@@ -252,115 +327,126 @@ static void space_slide_to(CFStringRef display_uuid, uint64_t src_sid, uint64_t 
 }
 
 //
-// NOTE: windows of the scroll and accordion layouts. A window goes to (x.to, y.to) and is then placed at (end_x, end_y),
-// which only differs for a column that is parked once it is out of view.
+// NOTE: windows of the scroll and accordion layouts (struct window_slide).
 //
 
-#define WINDOW_SLIDE_MAX 256
+#define MOVING_WINDOW_MAX 256
 
-struct window_slide
+struct moving_window
 {
-    uint32_t wid;
+    struct window_slide slide;
     struct spring x;
     struct spring y;
-    float end_x;
-    float end_y;
-    double duration;
     double start;
 };
 
-static struct window_slide window_slides[WINDOW_SLIDE_MAX];
-static int window_slide_count;
+static struct moving_window moving_windows[MOVING_WINDOW_MAX];
+static int moving_window_count;
 
-static int window_slide_find(uint32_t wid)
+static int moving_window_find(uint32_t wid)
 {
-    for (int i = 0; i < window_slide_count; ++i) {
-        if (window_slides[i].wid == wid) return i;
+    for (int i = 0; i < moving_window_count; ++i) {
+        if (moving_windows[i].slide.wid == wid) return i;
     }
 
     return -1;
 }
 
-static void window_slide_remove(int index)
+static void moving_window_remove(int index)
 {
-    window_slides[index] = window_slides[--window_slide_count];
+    moving_windows[index] = moving_windows[--moving_window_count];
 }
 
-static void window_slide_place(CFTypeRef transaction, uint32_t wid, double x, double y)
+static void moving_window_place(CFTypeRef transaction, struct window_slide *slide, double x, double y)
 {
-    SLSTransactionMoveWindowWithGroup(transaction, wid, CGPointMake(round(x), round(y)));
+    CGRect frame;
+    if (slide->is_bounded && SLSGetWindowBounds(SLSMainConnectionID(), slide->wid, &frame) == kCGErrorSuccess) {
+        x = window_slide_bound_x(slide, x, frame.size.width);
+    }
+
+    SLSTransactionMoveWindowWithGroup(transaction, slide->wid, CGPointMake(round(x), round(y)));
 }
 
-static void window_slide_tick(CFTypeRef transaction, double time)
+static void moving_window_tick(CFTypeRef transaction, double time)
 {
-    for (int i = window_slide_count - 1; i >= 0; --i) {
-        struct window_slide *slide = &window_slides[i];
-        if (!slide->start) slide->start = CACurrentMediaTime();
+    for (int i = moving_window_count - 1; i >= 0; --i) {
+        struct moving_window *window = &moving_windows[i];
+        if (!window->start) window->start = CACurrentMediaTime();
 
-        double t = time - slide->start;
-        if (t < slide->duration) {
-            spring_advance(&slide->x, t, slide->duration);
-            spring_advance(&slide->y, t, slide->duration);
-            window_slide_place(transaction, slide->wid, slide->x.x, slide->y.x);
+        double t = time - window->start;
+        if (t < window->slide.duration) {
+            spring_advance(&window->x, t, window->slide.duration);
+            spring_advance(&window->y, t, window->slide.duration);
+            moving_window_place(transaction, &window->slide, window->x.x, window->y.x);
         } else {
-            window_slide_place(transaction, slide->wid, slide->end_x, slide->end_y);
-            window_slide_remove(i);
+            moving_window_place(transaction, &window->slide, window->slide.end_x, window->slide.end_y);
+            moving_window_remove(i);
         }
     }
 }
 
-static void window_slide_stop(uint32_t wid)
+static void moving_window_stop(uint32_t wid)
 {
     pthread_mutex_lock(&animator.lock);
-    int index = window_slide_find(wid);
-    if (index != -1) window_slide_remove(index);
+    int index = moving_window_find(wid);
+    if (index != -1) moving_window_remove(index);
     pthread_mutex_unlock(&animator.lock);
 }
 
-static void window_slide_list_to(uint32_t did, double duration, struct sa_window_slide *list, int count)
+static bool window_slide_has_same_target(struct window_slide *a, struct window_slide *b)
 {
-    pthread_mutex_lock(&animator.lock);
-    CFTypeRef transaction = SLSTransactionCreate(SLSMainConnectionID());
+    return a->to_x == b->to_x && a->to_y == b->to_y && a->end_x == b->end_x && a->end_y == b->end_y;
+}
 
-    for (int i = 0; i < count; ++i) {
-        struct sa_window_slide *target = &list[i];
-        int index = window_slide_find(target->wid);
+static void moving_window_start(CFTypeRef transaction, struct window_slide *slide)
+{
+    int index = moving_window_find(slide->wid);
+    bool is_full = index == -1 && moving_window_count == MOVING_WINDOW_MAX;
 
-        bool is_jump = target->is_jump || duration <= 0.0 || !animator.has_thread || (index == -1 && window_slide_count == WINDOW_SLIDE_MAX);
-        if (is_jump) {
-            if (index != -1) window_slide_remove(index);
-            window_slide_place(transaction, target->wid, target->end_x, target->end_y);
-            continue;
-        }
-
-        struct window_slide *slide;
-        if (index == -1) {
-            slide = &window_slides[window_slide_count++];
-            *slide = (struct window_slide) { .wid = target->wid, .x.x = target->from_x, .y.x = target->from_y };
-        } else {
-            // NOTE: the layout is applied again for many reasons, a window that is on its way there is left alone.
-            slide = &window_slides[index];
-            if (slide->x.to == target->to_x && slide->y.to == target->to_y && slide->end_x == target->end_x && slide->end_y == target->end_y) continue;
-        }
-
-        spring_start(&slide->x, slide->x.x, target->to_x);
-        spring_start(&slide->y, slide->y.x, target->to_y);
-        slide->end_x    = target->end_x;
-        slide->end_y    = target->end_y;
-        slide->duration = duration;
-        slide->start    = 0;
-        window_slide_place(transaction, slide->wid, slide->x.x, slide->y.x);
+    // NOTE: a window that jumps must not be moved again by a slide it was in the middle of.
+    if (slide->is_jump || slide->duration <= 0.0f || is_full || !animator.has_thread) {
+        if (index != -1) moving_window_remove(index);
+        moving_window_place(transaction, slide, slide->end_x, slide->end_y);
+        return;
     }
 
-    SLSTransactionCommit(transaction, 0);
-    CFRelease(transaction);
-    if (window_slide_count) animator_wake(did);
-    pthread_mutex_unlock(&animator.lock);
+    struct moving_window *window;
+    if (index == -1) {
+        window = &moving_windows[moving_window_count++];
+        *window = (struct moving_window) { .x.x = slide->from_x, .y.x = slide->from_y };
+    } else {
+        window = &moving_windows[index];
+
+        // NOTE: the layout is updated again when the window gains focus, which must not start the slide over.
+        if (!slide->is_held && !window->slide.is_held && window_slide_has_same_target(slide, &window->slide)) {
+            slide->duration = window->slide.duration;
+            window->slide   = *slide;
+            return;
+        }
+    }
+
+    window->slide = *slide;
+    window->start = 0;
+
+    if (slide->is_held) {
+        window->x.velocity = 0;
+        window->y.velocity = 0;
+        spring_start(&window->x, slide->to_x, slide->to_x);
+        spring_start(&window->y, slide->to_y, slide->to_y);
+    } else if (slide->is_rolling) {
+        spring_roll(&window->x, window->x.x, slide->to_x, slide->duration);
+        spring_roll(&window->y, window->y.x, slide->to_y, slide->duration);
+    } else {
+        spring_start(&window->x, window->x.x, slide->to_x);
+        spring_start(&window->y, window->y.x, slide->to_y);
+    }
+
+    moving_window_place(transaction, slide, window->x.x, window->y.x);
 }
 
 static bool animator_is_active(void)
 {
-    return space_slide.is_running || window_slide_count;
+    return space_animation.is_running || moving_window_count;
 }
 
 static void animator_tick(double time)
@@ -369,8 +455,8 @@ static void animator_tick(double time)
         pthread_mutex_lock(&animator.lock);
         if (animator_is_active()) {
             CFTypeRef transaction = SLSTransactionCreate(SLSMainConnectionID());
-            if (space_slide.is_running) space_slide_tick(transaction, time);
-            window_slide_tick(transaction, time);
+            if (space_animation.is_running) space_animation_tick(transaction, time);
+            moving_window_tick(transaction, time);
             SLSTransactionCommit(transaction, 0);
             CFRelease(transaction);
         }
