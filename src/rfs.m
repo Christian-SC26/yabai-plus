@@ -44,12 +44,7 @@ static bool rfs_amfi_bypass(void)
 
 static bool rfs_app_is_rosetta(NSRunningApplication *app)
 {
-#ifdef __arm64__
     return app && app.executableArchitecture == NSBundleExecutableArchitectureX86_64;
-#else
-    (void) app;
-    return false;
-#endif
 }
 
 static uint32_t rfs_code_signing_flags(NSURL *url)
