@@ -97,6 +97,7 @@ struct window_place
     double rank;
     uint32_t column_id;
     float column_height;
+    bool is_accordion;
 };
 
 struct window
@@ -125,6 +126,8 @@ struct window
     bool is_zoom_peek;
     uint32_t column_id;  // scroll: windows next to each other with the same id are one column, 0 = a column of its own
     float column_height; // scroll: weight of the height within the column, 0 = equal
+    bool is_column_accordion; // scroll: the windows of the column are an accordion
+    bool is_column_expanded;  // scroll: the one of them that is expanded while none has focus
     struct window_place place;
     CFStringRef role;
     CFStringRef subrole;

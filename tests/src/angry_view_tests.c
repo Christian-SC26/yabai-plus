@@ -1922,3 +1922,105 @@ ANGRY_TEST(findsRanksForNewWindowsBetweenKnownOnes)
                      memcmp(rank, (double[]) { 0, 1, 2, 3, 3.5, 4, 5 }, sizeof(rank)) == 0,
                      memcmp(same, (double[]) { 3, 4, 5 }, sizeof(same)) == 0);
 }
+
+//
+// NOTE: a row of [ABC] as an accordion, D and E, over an area of 1000x600 with a gap of 10 and ribbons of 20. The expanded
+// window is 600 - 2 * 20 - 10 = 550 high, and one after it is 540 lower than in the hand.
+//
+static void angry_folded_row_begin(struct angry_row *row, uint32_t focused_id)
+{
+    angry_row_begin(row);
+    angry_row_add(row, "ABCDE");
+    for (int i = 1; i < 5; ++i) view_linear_move_node(row->view, 8200 + i, 8200 + i - 1, false);
+    view_scroll_join_column(row->view, 8201, 8200, false);
+    view_scroll_join_column(row->view, 8202, 8201, false);
+    view_scroll_toggle_column_accordion(row->view, 8200);
+
+    row->view->window_gap = 10;
+    row->view->root->area = (struct area) { 0, 0, 1000, 600 };
+    g_window_manager.scroll_peek_width = 0;
+    g_window_manager.scroll_column_width = 0.5f;
+    g_window_manager.accordion_ribbon_width = 20;
+    g_window_manager.focused_window_id = focused_id;
+    window_node_update(row->view, row->view->root);
+}
+
+ANGRY_TEST(foldsColumnOfScrollRowAroundItsFocusedWindow)
+{
+    struct window_manager saved = g_window_manager;
+    struct angry_row row;
+    angry_folded_row_begin(&row, 8201);
+
+    struct area shown[4];
+    float x[4];
+    for (int i = 0; i < 4; ++i) {
+        struct window_node *node = view_find_window_node(row.view, 8200 + i);
+        shown[i] = node->placed;
+        x[i]     = node->area.x;
+    }
+
+    g_window_manager.focused_window_id = 8203;
+    window_node_update(row.view, row.view->root);
+    float kept_height = view_find_window_node(row.view, 8201)->area.h;
+
+    angry_row_end(&row);
+    g_window_manager.focused_window_id       = saved.focused_window_id;
+    g_window_manager.scroll_peek_width       = saved.scroll_peek_width;
+    g_window_manager.scroll_column_width     = saved.scroll_column_width;
+    g_window_manager.accordion_ribbon_width  = saved.accordion_ribbon_width;
+
+    ANGRY_ASSERT_ALL("the focused window of an accordion column must be expanded between the title bars of the others, and stay so",
+                     shown[0].y == 0 && shown[0].h == 550,
+                     shown[1].y == 20 && shown[1].h == 550,
+                     shown[2].y == 580 && shown[2].h == 550,
+                     x[0] == x[1] && x[1] == x[2],
+                     shown[3].y == 0 && shown[3].h == 600 && x[3] == 505,
+                     kept_height == 550);
+}
+
+ANGRY_TEST(ordersWindowsOfAccordionColumnFromLastToFirst)
+{
+    struct window_manager saved = g_window_manager;
+    struct angry_row row;
+    angry_folded_row_begin(&row, 8203);
+
+    uint32_t others[] = { 8203, 8200, 8202, 8201 };
+    view_scroll_sort_folded(row.view, others, 4);
+
+    g_window_manager.focused_window_id = 8201;
+    uint32_t focused[] = { 8201, 8200, 8203, 8202 };
+    view_scroll_sort_folded(row.view, focused, 4);
+
+    angry_row_end(&row);
+    g_window_manager.focused_window_id       = saved.focused_window_id;
+    g_window_manager.scroll_peek_width       = saved.scroll_peek_width;
+    g_window_manager.scroll_column_width     = saved.scroll_column_width;
+    g_window_manager.accordion_ribbon_width  = saved.accordion_ribbon_width;
+
+    ANGRY_ASSERT_ALL("later windows of an accordion column must be above earlier ones, below the raised one if it has focus",
+                     memcmp(others,  (uint32_t[]) { 8203, 8202, 8201, 8200 }, sizeof(others)) == 0,
+                     memcmp(focused, (uint32_t[]) { 8201, 8200, 8203, 8202 }, sizeof(focused)) == 0);
+}
+
+ANGRY_TEST(keepsAccordionColumnWhenWindowsAreAddedAgain)
+{
+    struct window_manager saved = g_window_manager;
+    struct angry_row row;
+    angry_folded_row_begin(&row, 8201);
+    g_window_manager.focused_window_id = 8204;
+
+    view_clear(row.view);
+    angry_row_add(&row, "CAEDB");
+    struct window_node *node = view_find_window_node(row.view, 8200);
+    bool is_accordion = window_node_column_is_accordion(node);
+    bool is_expanded  = window_node_column_expanded(node) == view_find_window_node(row.view, 8201);
+    bool is_back      = strcmp(angry_row_text(&row), "[ABC]DE") == 0;
+
+    angry_row_end(&row);
+    g_window_manager.focused_window_id       = saved.focused_window_id;
+    g_window_manager.scroll_peek_width       = saved.scroll_peek_width;
+    g_window_manager.scroll_column_width     = saved.scroll_column_width;
+    g_window_manager.accordion_ribbon_width  = saved.accordion_ribbon_width;
+
+    ANGRY_ASSERT_ALL("an accordion column must come back as one, with the same window expanded", is_back, is_accordion, is_expanded);
+}

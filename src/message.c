@@ -227,6 +227,7 @@ extern bool g_verbose;
 #define ARGUMENT_WINDOW_TOGGLE_FULLSC   "zoom-fullscreen"
 #define ARGUMENT_WINDOW_TOGGLE_PEEK     "zoom-peek"
 #define ARGUMENT_WINDOW_TOGGLE_COLUMN   "column"
+#define ARGUMENT_WINDOW_TOGGLE_COLUMN_ACCORDION "column-accordion"
 #define ARGUMENT_WINDOW_TOGGLE_WINDOWED "windowed-fullscreen"
 #define ARGUMENT_WINDOW_TOGGLE_NATIVE   "native-fullscreen"
 #define ARGUMENT_WINDOW_TOGGLE_REAL     "real-fullscreen"
@@ -2937,6 +2938,12 @@ static void handle_domain_window(FILE *rsp, struct token domain, char *message)
                     daemon_fail(rsp, "could not locate the window to act on!\n");
                 } else if (!window_manager_toggle_window_column(&g_window_manager, acting_window)) {
                     daemon_fail(rsp, "column only applies to windows in the scroll layout.\n");
+                }
+            } else if (token_equals(value, ARGUMENT_WINDOW_TOGGLE_COLUMN_ACCORDION)) {
+                if (!acting_window) {
+                    daemon_fail(rsp, "could not locate the window to act on!\n");
+                } else if (!window_manager_toggle_window_column_accordion(&g_window_manager, acting_window)) {
+                    daemon_fail(rsp, "column-accordion only applies to a column of several windows in the scroll layout.\n");
                 }
             } else if (token_equals(value, ARGUMENT_WINDOW_TOGGLE_WINDOWED)) {
                 if (acting_window) {

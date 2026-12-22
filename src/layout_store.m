@@ -742,6 +742,7 @@ struct window_record
     float column_width;
     float column_width_before_zoom;
     bool is_zoom_peek;
+    bool is_expanded;
 };
 
 // NOTE: windows from the file that were not found yet. An application can be slow to tell about its windows.
@@ -783,7 +784,9 @@ static NSDictionary *layout_store_serialize_record(struct window_record *record)
         @"column_height":            @(record->place.column_height),
         @"column_width":             @(record->column_width),
         @"column_width_before_zoom": @(record->column_width_before_zoom),
-        @"zoom_peek":                @(record->is_zoom_peek)
+        @"zoom_peek":                @(record->is_zoom_peek),
+        @"accordion":                @(record->place.is_accordion),
+        @"expanded":                 @(record->is_expanded)
     };
 }
 
@@ -798,7 +801,9 @@ static struct window_record layout_store_parse_record(NSDictionary *dict)
         .place.column_height      = layout_store_float(dict, @"column_height", 100000.0f),
         .column_width             = layout_store_float(dict, @"column_width", 1.0f),
         .column_width_before_zoom = layout_store_float(dict, @"column_width_before_zoom", 1.0f),
-        .is_zoom_peek             = [layout_store_number(dict[@"zoom_peek"]) boolValue]
+        .is_zoom_peek             = [layout_store_number(dict[@"zoom_peek"]) boolValue],
+        .place.is_accordion       = [layout_store_number(dict[@"accordion"]) boolValue],
+        .is_expanded              = [layout_store_number(dict[@"expanded"]) boolValue]
     };
     if (!isfinite(record.place.rank)) record.place.rank = 0;
     return record;
@@ -812,7 +817,8 @@ static struct window_record layout_store_record_from_window(struct window *windo
         .place                    = window->place,
         .column_width             = window->column_width,
         .column_width_before_zoom = window->column_width_before_zoom,
-        .is_zoom_peek             = window->is_zoom_peek
+        .is_zoom_peek             = window->is_zoom_peek,
+        .is_expanded              = window->is_column_expanded
     };
 }
 
@@ -864,6 +870,7 @@ void layout_store_apply_place(struct window *window)
         window->column_width             = record.column_width;
         window->column_width_before_zoom = record.column_width_before_zoom;
         window->is_zoom_peek             = record.is_zoom_peek;
+        window->is_column_expanded       = record.is_expanded;
         return;
     }
 }

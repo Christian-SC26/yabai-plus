@@ -1533,7 +1533,8 @@ bool window_manager_focus_window_uncovered(struct window_manager *wm, struct win
 
     if (view->layout == VIEW_SCROLL) {
         struct window_node *node = view_find_window_node(view, window->id);
-        if (!node || !view_scroll_order_uncovered(view, node, window->id)) return false;
+        if (!node) return false;
+        if (!view_scroll_order_folded(view, node, window->id) && !view_scroll_order_uncovered(view, node, window->id)) return false;
 
         window_manager_focus_window_without_raise(&window->application->psn, window->id);
         return true;
@@ -1588,7 +1589,7 @@ static void window_manager_unpark_linear_window(struct window_manager *wm, struc
     if (!node || !node->is_parked || node->window_order[0] != window->id || node->parked_x != node->area.x) return;
 
     window_manager_cancel_window_slide(window->id);
-    scripting_addition_move_window(window->id, (int) node->parked_x, (int) node->area.y);
+    scripting_addition_move_window(window->id, (int) node->parked_x, (int) node->parked_y);
 }
 
 #pragma clang diagnostic push
@@ -3180,6 +3181,21 @@ bool window_manager_toggle_window_column(struct window_manager *wm, struct windo
     view_scroll_follow_focus(view);
     view_update(view);
     view_flush(view);
+    return true;
+}
+
+bool window_manager_toggle_window_column_accordion(struct window_manager *wm, struct window *window)
+{
+    TIME_FUNCTION;
+
+    struct view *view = window_manager_find_managed_window(wm, window);
+    if (!view || view->layout != VIEW_SCROLL) return false;
+    if (!view_scroll_toggle_column_accordion(view, window->id)) return false;
+
+    view_scroll_follow_focus(view);
+    view_update(view);
+    view_flush(view);
+    if (window->id == wm->focused_window_id && space_is_visible(view->sid)) window_manager_center_mouse(wm, window);
     return true;
 }
 

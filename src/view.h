@@ -158,13 +158,14 @@ struct window_node
     // NOTE: scroll and accordion. The area is where the layout shows the node; a window is given the frame
     // in placed, which can reach further (accordion) or be behind another window (is_parked, scroll). A window
     // that has a zoom is a column as wide as the layout (scroll), or covers the layout (is_zoomed) while it is the last
-    // one in it that had focus (accordion). A parked window slides to and from parked_x.
+    // one in it that had focus (accordion). A parked window slides to and from parked_x and parked_y.
     //
 
     struct area placed;
     bool is_placed;
     bool is_parked;
     float parked_x;
+    float parked_y;
     bool keeps_size; // out of sight behind a zoomed column, no need for the size of its area (scroll)
     bool is_zoomed;
     float min_width;
@@ -356,6 +357,8 @@ bool view_scroll_nodes_share_column(struct window_node *a, struct window_node *b
 void view_scroll_join_column(struct view *view, uint32_t window_id, uint32_t other_id, bool before);
 void view_scroll_leave_column(struct view *view, uint32_t window_id, uint32_t other_id, bool before);
 bool view_scroll_toggle_column(struct view *view, uint32_t window_id);
+bool view_scroll_toggle_column_accordion(struct view *view, uint32_t window_id);
+bool view_scroll_order_folded(struct view *view, struct window_node *node, uint32_t window_id);
 void view_scroll_swap_places(struct window_node *a_node, struct window_node *b_node);
 bool view_scroll_order_uncovered(struct view *view, struct window_node *node, uint32_t window_id);
 
