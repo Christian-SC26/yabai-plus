@@ -57,6 +57,7 @@ Real fullscreen is a port of [RealFullScreen](https://github.com/Christian-SC26/
 
 - **Real fullscreen.** A window fills the whole display without a new space, with the menu bar, Dock and title bar hidden. Pick apps and options with rules. See [Real fullscreen](#real-fullscreen).
 - **`scroll` and `accordion` layouts.** `scroll` keeps windows in a horizontal row that moves with focus. `accordion` expands the focused window and keeps the title bars of the others in view. Set one with `yabai-plus -m space --layout scroll`. The windows slide to their place if the scripting addition is loaded.
+- **A menu and a settings window.** Every setting can be changed in a window, with search and a short explanation, and takes effect at once. See [Settings](#settings).
 - **Animated space switch.** `yabai-plus -m config space_animation_duration 0.3` slides to the space you focus, like the swipe of macOS, and `yabai-plus -m config space_animation fade` fades to it instead. It is off by default and needs the scripting addition.
 - **Scripting addition on macOS 27.0–27.3.** `sudo yabai-plus --load-sa` works on macOS 27. On 27.2+, where Apple removed the Dock function for moving spaces, `space --move`, `--swap` and `--display` move spaces through the WindowServer instead.
 - **Space switching with SIP enabled.** `yabai-plus -m space --focus` works without the scripting addition on macOS 27. Jumps across several spaces land on the right space (7.1.37). The swipe direction follows your natural scrolling setting, or set it with `space_gesture_natural_scrolling`.
@@ -120,6 +121,14 @@ sudo yabai-plus --load-sa
 ```
 
 To load it without a password prompt and after every Dock restart, follow [Configure scripting addition](https://github.com/asmvik/yabai/wiki/Installing-yabai-(latest-release)#configure-scripting-addition) in the upstream wiki.
+
+## Settings
+
+<img src="assets/settings.png" width="640" alt="The settings window of yabai+">
+
+The icon in the menu bar changes the layout of the current space, the gaps and the animations. **Settings…** opens a window with everything that `yabai-plus -m config` can change, and so does `yabai-plus --settings`, for example from a key binding. It is part of yabai-plus itself: there is no second app to install or to give access to.
+
+Your `yabairc` is only read. What you change in the window goes to `~/.config/yabai-plus/settings`, which is applied after `yabairc`, and the arrow beside a setting takes it back to what `yabairc` says. To hide the icon, drag it out of the menu bar while holding ⌘, or use the switch under **Advanced**. The settings still open with `yabai-plus --settings`.
 
 ## Usage
 

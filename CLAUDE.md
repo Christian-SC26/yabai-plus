@@ -13,9 +13,15 @@ Decided:
 - Commands and config format stay those of yabai.
 - All animations are one system: one animator thread in the Dock (`src/osax/animator.m`), one spring (`src/osax/spring.h`),
   real windows wherever possible, no Screen Recording access.
+- One application, one process: the menu bar icon and the settings window (`app/`, Swift) are linked into the `yabai-plus` binary
+  and run on its main thread. No second app, no helper.
+- The app never writes to `yabairc`. Its changes go to `settings` beside it, which is applied after it.
 - The fork stays for bug fixes. A bug that exists in both is fixed in both.
 
 Next, proposed but not started or confirmed:
+- A real `yabai+.app` with the same binary in it: a first start that explains the permissions, and start at login. The bundle
+  needs a new permission that only the user can give, so switch together with them.
+- Rules for applications as a table in the settings window.
 - First release: `scripts/install.sh` (version and hash are still those of the fork), `scripts/release.sh`, the Homebrew
   workflow, and a version number (`src/yabai.c` still says 7.13.0).
 
@@ -25,7 +31,7 @@ Tags, releases and pull requests only when the user asks for them.
 
 Done: cleanup, renaming, slides of `scroll` and `accordion`, space slide and fade, `window_animation_duration`, windows
 that change their size in `scroll` and `accordion` (all animated in the Dock), remembered places of windows, and columns of
-`scroll` that are an accordion (`window --toggle column-accordion`). Fixes of the fork are merged up to its v7.14.0. The
+`scroll` that are an accordion (`window --toggle column-accordion`), the menu and the settings window. Fixes of the fork are merged up to its v7.14.0. The
 whole code was searched for bugs and dead code. `CHANGELOG.md`, Unreleased, has the details.
 
 Known gaps:
@@ -41,6 +47,9 @@ Known gaps:
 ## Working on it
 
 - Build with `make`, without `-j`: one rule generates three files. Then `make -C tests`, never two test runs at once.
+- A new setting in `src/message.c` needs an entry in `app/SettingsSection+Groups.swift`, with its texts in English and Russian.
+- The Swift part has to build with the command line tools alone: no `@State`, `@Entry` or `#Preview`, whose macros only come
+  with Xcode. It never waits for the daemon on the main thread, which the daemon can be waiting for.
 - Any change in `src/osax` needs a higher `OSAX_VERSION` in `src/osax/common.h` (CI checks it), and the version in the
   changelog entry changes with it.
 - Install: `make install && make sign`, copy `bin/yabai-plus` to `/opt/homebrew/bin/` under another name and rename it (macOS

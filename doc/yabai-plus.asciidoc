@@ -23,7 +23,7 @@ yabai-plus - window manager
 Synopsis
 --------
 
-*yabai-plus* [*--load-sa*|*--uninstall-sa*|*--load-rfs* 'pid'|*--check-rfs* ['app|path|pid']|*--install-service*|*--uninstall-service*|*--start-service*|*--restart-service*|*--stop-service*|*--message*,*-m* 'msg'|*--config*,*-c* 'config_file'|*--verbose*,*-V*|*--version*,*-v*|*--help*,*-h*]
+*yabai-plus* [*--load-sa*|*--uninstall-sa*|*--load-rfs* 'pid'|*--check-rfs* ['app|path|pid']|*--install-service*|*--uninstall-service*|*--start-service*|*--restart-service*|*--stop-service*|*--settings*|*--message*,*-m* 'msg'|*--config*,*-c* 'config_file'|*--verbose*,*-V*|*--version*,*-v*|*--help*,*-h*]
 
 Description
 -----------
@@ -73,6 +73,11 @@ Options
 
 *--stop-service*::
     Stops a running instance of the service and unloads it.
+
+*--settings*::
+    Show the settings window of a running instance of yabai-plus. +
+    Settings that are changed there, or in the menu bar, are kept in the file 'settings' next to the configuration file. +
+    They are applied after the configuration file, which is never changed.
 
 *--message*, *-m* '<msg>'::
     Send message to a running instance of yabai-plus.
