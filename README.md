@@ -116,7 +116,7 @@ Scripts and key bindings that call `yabai -m` need the new name too. Signals pas
 
 macOS has to allow yabai+ to control windows. The window that opens at the first start leads there, and yabai+ goes on by itself as soon as it is allowed:
 
-- **macOS 27.3 and later:** in **System Settings → Privacy & Security → System & App Protection Override** (not *Accessibility*, which is reserved for assistive apps), click **Override System Protections** for yabai+ (the left button, not *Choose Apps*), confirm each item in the review window, and click **Allow System & App Protection Override** so the entry reads *Control your entire Mac and all apps*. Per-app access and *Input Monitoring* are not enough.
+- **macOS 27.3 and later:** in **System Settings → Privacy & Security → System & App Protection Override** (not *Accessibility*, which is reserved for assistive apps), click **+** below the list and choose yabai+, click **Override System Protections** (the left button, not *Choose Apps*), confirm each item in the review window, and click **Allow System & App Protection Override** so the entry reads *Control your entire Mac and all apps*. Per-app access and *Input Monitoring* are not enough.
 - **macOS 27.2 and earlier:** turn on yabai+ in **System Settings → Privacy & Security → Accessibility**.
 
 macOS keeps the access for later versions with the same signature. A build that is only signed ad hoc has to be allowed again after each update.

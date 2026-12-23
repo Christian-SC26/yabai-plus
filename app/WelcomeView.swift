@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WelcomeView: View {
     let model: WelcomeModel
+    let askForAccess: () -> Void
 
     var body: some View {
         VStack(spacing: 20) {
@@ -19,7 +20,7 @@ struct WelcomeView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 16) {
-                RequirementRow(title: localized("Control of windows", "Управление окнами"), help: accessHelp, isMet: model.hasAccess, button: localized("Allow…", "Разрешить…"), action: app_ask_for_access)
+                RequirementRow(title: localized("Control of windows", "Управление окнами"), help: accessHelp, isMet: model.hasAccess, button: localized("Allow…", "Разрешить…"), action: askForAccess)
                 if !model.hasSeparateSpaces {
                     RequirementRow(title: localized("Separate spaces", "Отдельные пространства"), help: spacesHelp, isMet: false, button: localized("Open…", "Открыть…"), action: openDesktopSettings)
                 }
@@ -37,8 +38,8 @@ struct WelcomeView: View {
 
     private var accessHelp: String {
         if #available(macOS 27.3, *) {
-            localized("In System Settings, choose “Override System Protections” for yabai+, not “Choose Apps”, and confirm each item. The entry then reads “Control your entire Mac and all apps”.",
-                      "В «Системных настройках» выберите для yabai+ «Override System Protections», а не «Choose Apps», и подтвердите каждый пункт. После этого в строке будет написано «Control your entire Mac and all apps».")
+            localized("In System Settings, click + below the list and choose yabai+. Then click “Override System Protections”, not “Choose Apps”, and confirm each item. The entry then reads “Control your entire Mac and all apps”.",
+                      "В «Системных настройках» нажмите «+» под списком и выберите yabai+. Затем нажмите «Обойти защиту системы», а не «Выбор приложений», и подтвердите каждый пункт. После этого в строке будет написано «Управление Mac и всеми приложениями».")
         } else {
             localized("Turn on yabai+ in System Settings → Privacy & Security → Accessibility.", "Включите yabai+ в «Системные настройки» → «Конфиденциальность и безопасность» → «Универсальный доступ».")
         }
