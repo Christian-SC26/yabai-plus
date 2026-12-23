@@ -76,6 +76,8 @@ Known gaps:
   Pictures fade out from the lowest to the highest, or the next picture shows through instead of the window.
 - Applications bring back a window that is off the display, or whose title bar is below it. 1 pt at a side edge is enough for
   it to stay (`view_scroll_hide_from_gaps`). Putting a window where its application does not leave it makes an endless loop.
+- launchd starts the service again only 10 seconds after its last start. Restarted sooner, it is gone for the rest of that time,
+  which looks like a crash.
 - `ts_buf` grows in place, so only the last one allocated can grow. Two that are filled in turns overwrite each other.
 - `SO_NOSIGPIPE` can not be set on a socket whose client is gone already. Answers from the Dock need `MSG_NOSIGNAL`.
 - Window server calls behave differently in the Dock than in a test program. Try them through the socket of the payload, on

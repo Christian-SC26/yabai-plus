@@ -1524,6 +1524,34 @@ ANGRY_TEST(tracksFocusedWindowFloatedViaAdjustLayer)
                      after_tile == 0);
 }
 
+ANGRY_TEST(keepsLayerOfWindowWhileConfigIsLoading)
+{
+    enum float_layer_mode saved_mode = g_window_manager.float_layer;
+    uint32_t saved_focused = g_window_manager.focused_window_id;
+    uint32_t saved_front = g_window_manager.float_front_wid;
+
+    struct window win = { .id = 9635, .is_root = true, .rule_flags = WINDOW_RULE_MANAGED };
+    g_window_manager.float_layer = FLOAT_LAYER_FOCUSED;
+    g_window_manager.focused_window_id = win.id;
+    g_window_manager.float_front_wid = 0;
+
+    g_space_manager.is_waiting_for_config = true;
+    window_manager_adjust_layer(&win, LAYER_NORMAL);
+    g_space_manager.is_waiting_for_config = false;
+    uint32_t while_waiting = g_window_manager.float_front_wid;
+
+    window_manager_adjust_layer(&win, LAYER_NORMAL);
+    uint32_t after_waiting = g_window_manager.float_front_wid;
+
+    g_window_manager.float_layer = saved_mode;
+    g_window_manager.focused_window_id = saved_focused;
+    g_window_manager.float_front_wid = saved_front;
+
+    ANGRY_ASSERT_ALL("a window must keep its layer until yabairc is done, and get its own after that",
+                     while_waiting == 0,
+                     after_waiting == win.id);
+}
+
 ANGRY_TEST(updatesFloatFrontWhenExplicitSubLayerChanges)
 {
     enum float_layer_mode saved_mode = g_window_manager.float_layer;

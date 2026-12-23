@@ -293,6 +293,7 @@ void space_manager_config_loaded(struct space_manager *sm)
 
     layout_store_restore_trees();
     sm->is_waiting_for_config = false;
+    window_manager_adjust_layers(&g_window_manager);
 
     table_for (struct view *view, sm->view, {
         if (view->layout != VIEW_FLOAT) view_flush(view);

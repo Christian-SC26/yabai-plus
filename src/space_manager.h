@@ -57,7 +57,7 @@ struct space_manager
     uint32_t auto_balance;
     struct space_label *labels;
     bool skip_window_focus_animation;
-    bool is_waiting_for_config; // no window is moved by a layout until yabairc is done
+    bool is_waiting_for_config; // no layout moves windows or changes their layer until yabairc is done
     float space_animation_duration;
     enum space_animation_type space_animation;
     enum space_gesture_natural_scrolling gesture_natural_scrolling;

@@ -233,6 +233,7 @@ void window_manager_make_window_floating(struct space_manager *sm, struct window
 void window_manager_hand_over_float(struct window *from, struct window *to);
 void window_manager_make_window_sticky(struct space_manager *sm, struct window_manager *wm, struct window *window, bool should_sticky);
 void window_manager_adjust_layer(struct window *window, int layer);
+void window_manager_adjust_layers(struct window_manager *wm);
 bool window_manager_set_window_layer(struct window *window, int layer);
 int window_manager_auto_layer(struct window_manager *wm, struct window *window, bool is_managed);
 void window_manager_set_float_layer(struct window_manager *wm, enum float_layer_mode mode);

@@ -1519,6 +1519,7 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(liftsFloatAlreadyRecordedAsFocused)                             \
     ANGRY_ENTRY(leavesIneligibleWindowOutOfFloatLayering)                       \
     ANGRY_ENTRY(tracksFocusedWindowFloatedViaAdjustLayer)                       \
+    ANGRY_ENTRY(keepsLayerOfWindowWhileConfigIsLoading)                         \
     ANGRY_ENTRY(updatesFloatFrontWhenExplicitSubLayerChanges)                   \
     ANGRY_ENTRY(clearsFloatFrontWhenWindowIsRemoved)                            \
     ANGRY_ENTRY(setsFloatLayerToFocused)                                        \

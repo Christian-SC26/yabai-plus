@@ -747,6 +747,15 @@ static inline bool window_manager_is_auto_float(struct window_manager *wm, struc
            !window_manager_find_managed_window(wm, window);
 }
 
+//
+// NOTE: a window that is there already is left alone. Windows change their layer one by one, and for that moment the ones
+// behind can be seen in front.
+//
+static bool window_manager_send_layer(uint32_t wid, int layer)
+{
+    return window_sub_level(wid) == CGWindowLevelForKey(layer) || scripting_addition_set_layer(wid, layer);
+}
+
 static bool window_manager_apply_window_layer(struct window_manager *wm, struct window *window, int layer)
 {
     int parent_layer = layer;
@@ -769,7 +778,7 @@ static bool window_manager_apply_window_layer(struct window_manager *wm, struct 
         }
     }
 
-    bool result = scripting_addition_set_layer(window->id, parent_layer);
+    bool result = window_manager_send_layer(window->id, parent_layer);
     if (!result) return false;
 
     CFArrayRef window_list = SLSCopyAssociatedWindows(g_connection, window->id);
@@ -796,7 +805,7 @@ static bool window_manager_apply_window_layer(struct window_manager *wm, struct 
     for (int i = 0; i < check_count; ++i) {
         for (int j = 0; j < window_count; ++j) {
             if (parent_list[j] != check_list[i]) continue;
-            scripting_addition_set_layer(child_list[j], child_layer);
+            window_manager_send_layer(child_list[j], child_layer);
             check_list[check_count++] = child_list[j];
         }
     }
@@ -812,6 +821,9 @@ void window_manager_adjust_layer(struct window *window, int layer)
 {
     if (window->layer != LAYER_AUTO) return;
 
+    // NOTE: rules can still change what floats, and the layers with it (window_manager_adjust_layers).
+    if (g_space_manager.is_waiting_for_config) return;
+
     // NOTE: a window leaving the layout floats; with float_layer focused it only stays in front while focused.
     if (layer == LAYER_NORMAL) layer = window_manager_auto_layer(&g_window_manager, window, false);
 
@@ -823,7 +835,18 @@ void window_manager_adjust_layer(struct window *window, int layer)
         }
     }
 
-    scripting_addition_set_layer(window->id, layer);
+    window_manager_send_layer(window->id, layer);
+}
+
+void window_manager_adjust_layers(struct window_manager *wm)
+{
+    table_for (struct window *window, wm->window, {
+        if (window_manager_find_managed_window(wm, window)) {
+            window_manager_adjust_layer(window, LAYER_BELOW);
+        } else if (window_manager_is_window_eligible(window)) {
+            window_manager_adjust_layer(window, LAYER_NORMAL);
+        }
+    })
 }
 
 //
