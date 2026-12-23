@@ -11,6 +11,7 @@ Decided:
 - Only the current system: macOS 27+, arm64. Code for anything older goes.
 - Has its own names for the command, config, service, sockets, logs and scripting addition.
 - The syntax of the commands and of `yabairc` stays as it is.
+- It is presented as a continuation of the idea of yabai by Åsmund Vikane: once in the README, the manual and the license.
 - All animations are one system: one animator thread in the Dock (`src/osax/animator.m`), one spring (`src/osax/spring.h`),
   real windows wherever possible, no Screen Recording access.
 - One application, one process: `yabai+.app`. The menu bar icon and the settings window (`app/`, Swift) are linked into its
@@ -23,7 +24,7 @@ Next, proposed but not started or confirmed:
 - First release 1.0: the version number (`src/yabai.c` still says 7.13.0) and a first run of `scripts/release.sh`, which has
   not been tried since it notarizes the application. The workflow writes the cask in the Homebrew tap, also untried, and needs
   the secret `HOMEBREW_TAP_DEPLOY_KEY`, which is not there yet.
-- A new name and icon. The user will choose both. Then everything is renamed at once, from `src/names.h` on.
+- A new name and icon. The user will choose both, the grey icon only fills in until then (`assets/icon/icon.svg`, `make icon`). Then everything is renamed at once, from `src/names.h` on.
 - A first start without `yabairc` that arranges windows (the layout is `float` until something sets another), and key bindings
   of its own.
 
@@ -34,8 +35,8 @@ Tags, releases and pull requests only when the user asks for them.
 Done: cleanup, renaming, slides of `scroll` and `accordion`, space slide and fade, `window_animation_duration`, windows
 that change their size in `scroll` and `accordion` (all animated in the Dock), remembered places of windows, and columns
 of `scroll` that are an accordion (`window --toggle column-accordion`), the menu and the settings window, and `yabai+.app`
-with a window for the first start. The whole code was searched for bugs
-and dead code. `CHANGELOG.md`, Unreleased, has the details.
+with a window for the first start. The whole code was searched for bugs and dead code. `CHANGELOG.md` was started anew for
+1.0. What was changed and fixed before that, in detail, is in the one of commit `eb3c82d`, Unreleased.
 
 Known gaps:
 - Beside a second display, windows of `scroll` and `accordion` still change their size without the animation
@@ -51,8 +52,8 @@ Known gaps:
 - A new setting in `src/message.c` needs an entry in `app/SettingsSection+Groups.swift`, with its texts in English and Russian.
 - The Swift part has to build with the command line tools alone: no `@State`, `@Entry` or `#Preview`, whose macros only come
   with Xcode. It never waits for the daemon on the main thread, which the daemon can be waiting for.
-- Any change in `src/osax` needs a higher `OSAX_VERSION` in `src/osax/common.h` (CI checks it), and the version in the
-  changelog entry changes with it.
+- Any change in `src/osax` needs a higher `OSAX_VERSION` in `src/osax/common.h` (CI checks it). That is why a comment in
+  `payload.m`, one in `rfs_payload.m` and one in `names.h` still have their old wording: change them along with the next one.
 - Install: `make install && make sign`, `ditto "bin/yabai+.app" "/Applications/yabai+.app.new"`, move the old one away and the
   new one in its place (macOS kills a signed binary that was overwritten in place, code 137), then
   `yabai-plus --restart-service`. `/opt/homebrew/bin/yabai-plus` is a link into the application, and the rule in sudoers has

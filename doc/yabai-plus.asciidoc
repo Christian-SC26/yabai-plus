@@ -28,7 +28,7 @@ Synopsis
 Description
 -----------
 
-*yabai-plus* is a tiling window manager for macOS based on binary space partitioning.
+*yabai-plus* is a tiling window manager for macOS 27 and later on Apple Silicon. It splits the display between windows, or arranges them as a row of columns, an accordion or a stack.
 
 Options
 -------
@@ -301,7 +301,7 @@ Global Settings
     Action performed when a bsp-managed window is dropped in the center of some other bsp-managed window.
 
 *mouse_bsp_live_resize* ['on|off']::
-    Specify whether resizing a tiled BSP window with the mouse adjusts sibling window borders in real time ('on') or only upon mouse release ('off', classic yabai behavior). +
+    Specify whether resizing a tiled BSP window with the mouse adjusts sibling window borders in real time ('on') or only upon mouse release ('off'). +
     Default: 'on'.
 
 *scroll_column_width* ['<FLOAT>']::
@@ -1115,7 +1115,8 @@ Exit Codes
 
 If *yabai-plus* can't handle a message, it will return a non-zero exit code.
 
-Author
-------
+Authors
+-------
 
-Åsmund Vikane <aasvi93 at gmail.com>
+Christian-SC26. +
+Continues the idea and the code of yabai by Åsmund Vikane.

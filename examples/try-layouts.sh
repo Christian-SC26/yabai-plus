@@ -6,7 +6,7 @@
 #   try-layouts.sh stop                                put the layouts, settings and key bindings back
 #   try-layouts.sh report                              print what is useful in a bug report (no window titles)
 #
-# Requires yabai-plus 7.12.0. Can be started for several spaces. Windows only slide with the scripting addition loaded
+# Can be started for several spaces. Windows only slide with the scripting addition loaded
 # (SIP partially disabled); without it they jump to their place. skhd is optional.
 #
 set -u
@@ -33,7 +33,7 @@ start)
     layout="${2:-scroll}"
     case "$layout" in scroll|accordion) ;; *) die "The layout is scroll or accordion.";; esac
     yabai-plus -m query --displays >/dev/null 2>&1 || die "yabai-plus is not running."
-    conf layout_animation_duration >/dev/null 2>&1 || die "This yabai-plus does not have the layouts, 7.12.0 or later is required."
+    conf layout_animation_duration >/dev/null 2>&1 || die "This yabai-plus does not have the layouts, update it first."
     space="${3:-$(current_space)}"
     old_layout="$(conf --space "$space" layout)" || die "Space $space was not found."
 
