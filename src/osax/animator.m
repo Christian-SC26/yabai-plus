@@ -721,6 +721,11 @@ static int copy_windows_on_screen(uint32_t *list, int max_count)
 //
 // NOTE: the windows that are above one that is going to move and in its way. The list is in the order of the display.
 //
+static bool animator_is_active(void)
+{
+    return space_animation.is_running || moving_window_count || resizing_window_count || window_cover_count;
+}
+
 static int find_windows_to_cover(uint32_t *window_list, int window_count, struct window_resize *list, uint32_t *moving_list, int count, uint32_t *result, int max_count)
 {
     int cid = SLSMainConnectionID();
@@ -966,17 +971,12 @@ static void resizing_window_list_start(struct window_resize *list, int count, do
     CFRelease(transaction);
     picture_release_unused();
 
-    if (resizing_window_count) {
+    if (animator_is_active()) {
         uint32_t did = 0, did_count = 0;
         CGGetDisplaysWithPoint(CGPointMake(list[0].x + 0.5 * list[0].w, list[0].y + 0.5 * list[0].h), 1, &did, &did_count);
         animator_wake(did_count ? did : CGMainDisplayID());
     }
     pthread_mutex_unlock(&animator.lock);
-}
-
-static bool animator_is_active(void)
-{
-    return space_animation.is_running || moving_window_count || resizing_window_count || window_cover_count;
 }
 
 static void animator_tick(double time)
