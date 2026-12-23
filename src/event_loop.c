@@ -5,6 +5,7 @@ extern struct space_manager g_space_manager;
 extern struct window_manager g_window_manager;
 extern struct mouse_state g_mouse_state;
 extern enum mission_control_mode g_mission_control_mode;
+extern volatile bool g_mission_control_posted_exit;
 extern int g_connection;
 extern void *g_workspace_context;
 volatile bool __pending_gesture;
@@ -1395,8 +1396,7 @@ static bool tabbed_window_swap(struct view *view, struct window *a, struct windo
 // An unknown wid is a window still being created -- adopting it here would starve WINDOW_CREATED.
 static EVENT_HANDLER(TABBED_WINDOW_FOCUSED)
 {
-    uint32_t wid = (uint32_t) param1;
-    CFRelease(context);
+    uint32_t wid = (uint32_t)(intptr_t) context;
 
     if (!g_window_manager.window_native_tabs) return;
 
@@ -2964,7 +2964,6 @@ static EVENT_HANDLER(MISSION_CONTROL_EXIT)
     event_signal_push(SIGNAL_MISSION_CONTROL_EXIT, (void*)(uintptr_t)g_mission_control_mode);
     g_mission_control_mode = MISSION_CONTROL_MODE_INACTIVE;
     space_manager_update_stack_indicators(&g_space_manager);
-    extern volatile bool g_mission_control_posted_exit;
     __atomic_store_n(&g_mission_control_posted_exit, false, __ATOMIC_RELEASE);
 
     bool mouse_clicked = __atomic_load_n(&g_mission_control_mouse_clicked, __ATOMIC_RELAXED);

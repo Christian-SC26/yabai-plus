@@ -35,6 +35,8 @@ Known gaps:
   within the row and the tree of `bsp` do not.
 - Windows of programs without a bundle are missed at times when they start (a race with their activation policy, also in the fork).
 - In the fork, a window that grows in `scroll` still jumps over others first. The fix needs the animator of yabai+.
+- The fixes of the audit that the fork needs too are on its local branch `fixes-from-yabai-plus` (built and tested, neither merged
+  nor pushed). Once they are on its `master`, merge it here with `-s ours`: they come from here.
 
 ## Working on it
 

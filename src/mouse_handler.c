@@ -2,6 +2,7 @@ extern struct event_loop g_event_loop;
 extern struct window_manager g_window_manager;
 extern volatile bool __pending_gesture;
 extern volatile uint64_t __last_gesture_time;
+extern volatile bool g_mission_control_mouse_clicked;
 
 static inline uint8_t mouse_mod_from_cgflags(uint32_t cgflags)
 {
@@ -150,7 +151,6 @@ static MOUSE_HANDLER(mouse_handler)
         if (handle) CGEventTapEnable(handle, true);
     } break;
     case kCGEventLeftMouseDown: {
-        extern volatile bool g_mission_control_mouse_clicked;
         if (mission_control_is_active()) {
             __atomic_store_n(&g_mission_control_mouse_clicked, true, __ATOMIC_RELEASE);
         }

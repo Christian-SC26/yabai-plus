@@ -2732,8 +2732,6 @@ static void handle_domain_window(FILE *rsp, struct token domain, char *message)
                     daemon_fail(rsp, "the acting window is not managed.\n");
                 } else if (result == WINDOW_OP_ERROR_INVALID_DST_NODE) {
                     daemon_fail(rsp, "the selected window is not managed.\n");
-                } else if (result == WINDOW_OP_ERROR_SAME_STACK) {
-                    daemon_fail(rsp, "cannot swap a window with a window in the same stack.\n");
                 } else if (result == WINDOW_OP_ERROR_SAME_WINDOW) {
                     daemon_fail(rsp, "cannot swap a window with itself.\n");
                 }
