@@ -854,7 +854,7 @@ uint64_t space_manager_active_space(void)
 
 void space_manager_move_window_list_to_space(uint64_t sid, uint32_t *window_list, int window_count)
 {
-    // The bridged operation silently fails for hidden spaces on some machines (asmvik/yabai#2789).
+    // The bridged operation silently fails for hidden spaces on some machines.
 
     if (scripting_addition_move_window_list_to_space(sid, window_list, window_count)) return;
 
@@ -875,7 +875,7 @@ void space_manager_move_window_list_to_space(uint64_t sid, uint32_t *window_list
 
 void space_manager_move_window_to_space(uint64_t sid, struct window *window)
 {
-    // The bridged operation silently fails for hidden spaces on some machines (asmvik/yabai#2789).
+    // The bridged operation silently fails for hidden spaces on some machines.
 
     if (scripting_addition_move_window_to_space(sid, window->id)) return;
 
@@ -1163,7 +1163,7 @@ bool space_manager_focus_space_using_gesture(uint32_t new_did, uint64_t new_sid)
     if (focus_display) CGWarpMouseCursorPosition(point);
 
     //
-    // NOTE(asmvik): MacOS does not have an API that allows for space activation.
+    // NOTE: MacOS does not have an API that allows for space activation.
     // However, we can synthesize a sequence of high velocity gestures to skip the
     // animation instead.
     //

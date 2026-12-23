@@ -302,7 +302,7 @@ ANGRY_TEST(followsActivatedApplicationToSpaceOfItsShownTab)
 
     uint64_t requested = 0;
     angry_sa_unpack(&server, 0, &requested, sizeof(requested));
-    ANGRY_ASSERT_ALL("expected yabai to switch to the space of the shown tab, past the hidden tab left on the visible space",
+    ANGRY_ASSERT_ALL("expected yabai+ to switch to the space of the shown tab, past the hidden tab left on the visible space",
                      angry_sa_opcode(&server) == SA_OPCODE_SPACE_FOCUS,
                      requested == t.other_sid);
 }

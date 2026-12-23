@@ -2,7 +2,7 @@
 #define RFS_H
 
 //
-// NOTE: real fullscreen. yabai loads src/osax/rfs_payload.m into an app with `sudo yabai-plus --load-rfs <pid>`
+// NOTE: real fullscreen. yabai+ loads src/osax/rfs_payload.m into an app with `sudo yabai-plus --load-rfs <pid>`
 // and talks to it over distributed notifications; see the payload for the commands.
 //
 

@@ -121,9 +121,9 @@ static void mouse_scroll_track_end(struct mouse_state *mouse_state)
 }
 
 //
-// NOTE: when Accessibility access is taken away from a running yabai, its event tap stays in the
+// NOTE: when Accessibility access is taken away from a running yabai+, its event tap stays in the
 // path of every mouse event and each click waits for the tap to time out. Leave instead: launchd
-// starts yabai again, and it waits for access at startup.
+// starts yabai+ again, and it waits for access at startup.
 //
 static void mouse_handler_quit_if_untrusted(struct mouse_state *mouse_state)
 {

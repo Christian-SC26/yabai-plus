@@ -173,7 +173,7 @@ enum window_flag
     WINDOW_REAL_FULLSCREEN = 0x200,
 
     // NOTE: floated by the checks at capture time, which a busy application can answer wrong
-    // right after yabai starts; validation re-checks them and may tile the window after all.
+    // right after yabai+ starts; validation re-checks them and may tile the window after all.
     WINDOW_FLOAT_CAPTURE  = 0x400,
     WINDOW_PENDING_ROLE = 0x800,
     WINDOW_PENDING_ONE_SHOT = 0x1000

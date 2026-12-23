@@ -3,7 +3,7 @@ ANGRY_TEST(abortsWhenClientSendMessageReceivesNoArguments)
     pid_t pid = angry_fork();
     if (pid == 0) {
         close(2);
-        char *args[] = { "yabai" };
+        char *args[] = { "yabai-plus" };
         client_send_message(1, args);
         exit(0);
     }
@@ -19,7 +19,7 @@ ANGRY_TEST(printsVersionAndExitsInParseArguments)
     pid_t pid = angry_fork();
     if (pid == 0) {
         close(1);
-        char *args[] = { "yabai", "--version" };
+        char *args[] = { "yabai-plus", "--version" };
         parse_arguments(2, args);
         exit(1);
     }

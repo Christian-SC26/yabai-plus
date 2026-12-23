@@ -546,9 +546,9 @@ ANGRY_TEST(rejectsPointOutsideTriangle)
 
 ANGRY_TEST(escapesSpecialCharactersForJsonSerialization)
 {
-    char raw[] = "name=\"yabai\"\nstatus=ok";
+    char raw[] = "name=\"yabai-plus\"\nstatus=ok";
     char *escaped = ts_string_escape(raw);
-    bool valid = ANGRY_ALL(escaped, string_equals(escaped, "name=\\\"yabai\\\"\\nstatus=ok"));
+    bool valid = ANGRY_ALL(escaped, string_equals(escaped, "name=\\\"yabai-plus\\\"\\nstatus=ok"));
     ANGRY_ASSERT(valid, "quotes and newlines must be escaped with preceding backslashes");
 }
 

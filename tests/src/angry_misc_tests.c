@@ -294,7 +294,7 @@ ANGRY_TEST(profilesExecutionTimerAndPrintsResults)
 ANGRY_TEST(populatesLaunchdServicePlist)
 {
     int len = 0;
-    char *plist = populate_plist(&len, "/opt/homebrew/bin/yabai");
+    char *plist = populate_plist(&len, "/opt/homebrew/bin/yabai-plus");
     bool ok = ANGRY_ALL(plist != NULL, len > 0, strstr(plist, "Label") != NULL);
     free(plist);
     ANGRY_ASSERT(ok, "expected populate_plist to construct valid xml plist");
@@ -312,7 +312,7 @@ ANGRY_TEST(ensuresDirectoryPathExistsBeforeWriting)
 ANGRY_TEST(installsServiceInternalToFile)
 {
     char path[] = "/tmp/yabai-plus_test_internal.plist";
-    int res = service_install_internal(path, "/opt/homebrew/bin/yabai");
+    int res = service_install_internal(path, "/opt/homebrew/bin/yabai-plus");
     bool ok = file_exists(path);
     unlink(path);
     ANGRY_ASSERT_ALL("expected service_install_internal to write plist file",
@@ -385,7 +385,7 @@ ANGRY_TEST(readsWhichExecutableServiceFileRuns)
     char path[] = "/tmp/yabai-plus_test_runs.plist";
     service_install_internal(path, "/Applications/yabai+.app/Contents/MacOS/yabai+");
     bool runs_app = service_plist_runs(path, "/Applications/yabai+.app/Contents/MacOS/yabai+");
-    bool runs_other = service_plist_runs(path, "/opt/homebrew/bin/yabai");
+    bool runs_other = service_plist_runs(path, "/opt/homebrew/bin/yabai-plus");
     unlink(path);
     ANGRY_ASSERT_ALL("expected the service file to name the executable it was written for", runs_app, !runs_other);
 }

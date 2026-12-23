@@ -13,7 +13,7 @@ build:
 	mkdir -p ./bin
 	clang ./src/bench.m -o ./bin/bench -O3 -DNDEBUG -DTESTS -DPROFILE=1 -DANGRY_BENCH -DBENCH_GIT='"$(GIT)"' $(FRAMEWORKS)
 	# NOTE: the window helper is an app bundle, so that it is a regular app from
-	# the moment it launches and yabai observes it like any other application.
+	# the moment it launches and yabai+ observes it like any other application.
 	mkdir -p ./bin/bench-windows.app/Contents/MacOS
 	cp ./src/Info.plist ./bin/bench-windows.app/Contents/Info.plist
 	clang ./src/windows.m -o ./bin/bench-windows.app/Contents/MacOS/bench-windows -O2 -framework Cocoa

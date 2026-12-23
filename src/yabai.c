@@ -129,7 +129,7 @@ static void check_for_newer_build(void)
 }
 
 //
-// NOTE: a running yabai that loses Accessibility access quits before the next click has to wait for it.
+// NOTE: a running yabai+ that loses Accessibility access quits before the next click has to wait for it.
 //
 static void watch_accessibility_access(void)
 {

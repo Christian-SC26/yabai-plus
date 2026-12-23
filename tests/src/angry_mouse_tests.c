@@ -397,7 +397,7 @@ ANGRY_TEST(reenablesMouseTapWhileTrusted)
     CGEventRef result = mouse_handler(NULL, kCGEventTapDisabledByTimeout, event, &state);
     bool passed_on = result == event;
     CFRelease(event);
-    ANGRY_ASSERT(passed_on, "expected a trusted yabai to keep running and pass the event on when its tap timed out");
+    ANGRY_ASSERT(passed_on, "expected a trusted yabai+ to keep running and pass the event on when its tap timed out");
 }
 
 ANGRY_TEST(checksAllApplicationsTrustWithPromptAtStartup)

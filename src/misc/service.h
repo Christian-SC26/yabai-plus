@@ -44,7 +44,7 @@
     "</plist>"
 
 //
-// NOTE(asmvik): A launchd service has the following states:
+// NOTE: A launchd service has the following states:
 //
 //          1. Installed / Uninstalled
 //          2. Active (Enable / Disable)
@@ -134,7 +134,7 @@ static char *populate_plist(int *length, char *exe_path)
 static inline void ensure_directory_exists(char *yabai_plist_path)
 {
     //
-    // NOTE(asmvik): Temporarily cut the path at each slash after the first,
+    // NOTE: Temporarily cut the path at each slash after the first,
     // and create every missing directory on the way to the file, like
     // mkdir -p. We know the filepath will contain a slash, as it is
     // controlled by us. Each slash is restored before moving on.
@@ -340,13 +340,13 @@ static int service_start(void)
     snprintf(domain_target, sizeof(domain_target), "gui/%d", getuid());
 
     //
-    // NOTE(asmvik): Check if service is bootstrapped
+    // NOTE: Check if service is bootstrapped
     //
 
     if (!service_is_bootstrapped()) {
 
         //
-        // NOTE(asmvik): Service is not bootstrapped and could be disabled.
+        // NOTE: Service is not bootstrapped and could be disabled.
         // There is no way to query if the service is disabled, and we cannot
         // bootstrap a disabled service. Try to enable the service. This will be
         // a no-op if the service is already enabled.
@@ -356,7 +356,7 @@ static int service_start(void)
         safe_exec((char *const*)args, false);
 
         //
-        // NOTE(asmvik): Bootstrap service into the target domain.
+        // NOTE: Bootstrap service into the target domain.
         // This will also start the program **iff* RunAtLoad is set to true.
         //
 
@@ -369,7 +369,7 @@ static int service_start(void)
     } else {
 
         //
-        // NOTE(asmvik): The service has already been bootstrapped.
+        // NOTE: The service has already been bootstrapped.
         // Tell the bootstrapped service to launch immediately; it is an
         // error to bootstrap a service that has already been bootstrapped.
         //
@@ -416,13 +416,13 @@ static int service_stop(void)
     snprintf(domain_target, sizeof(domain_target), "gui/%d", getuid());
 
     //
-    // NOTE(asmvik): Check if service is bootstrapped
+    // NOTE: Check if service is bootstrapped
     //
 
     if (!service_is_bootstrapped()) {
 
         //
-        // NOTE(asmvik): Service is not bootstrapped, but the program
+        // NOTE: Service is not bootstrapped, but the program
         // could still be running an instance that was started **while the service
         // was bootstrapped**, so we tell it to stop said service.
         //
@@ -432,7 +432,7 @@ static int service_stop(void)
     } else {
 
         //
-        // NOTE(asmvik): Service is bootstrapped; we stop a potentially
+        // NOTE: Service is bootstrapped; we stop a potentially
         // running instance of the program and unload the service, making it
         // not trigger automatically in the future.
         //

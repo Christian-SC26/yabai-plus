@@ -1182,7 +1182,7 @@ ANGRY_TEST(keepsManagedWindowWhoseTileFillsDisplay)
     bool handled = window_manager_check_real_fullscreen(&g_window_manager, &pair.second);
     bool managed = window_manager_find_managed_window(&g_window_manager, &pair.second) != NULL;
     angry_managed_pair_end(&pair);
-    ANGRY_ASSERT_ALL("expected a window that yabai itself laid out across the display to stay managed",
+    ANGRY_ASSERT_ALL("expected a window that yabai+ itself laid out across the display to stay managed",
                      !handled, managed);
 }
 
@@ -1632,7 +1632,7 @@ ANGRY_TEST(findsSummonWindowAcrossSameNameProcesses)
 }
 
 //
-// NOTE: real fullscreen tests read the distributed notifications yabai posts to the payload.
+// NOTE: real fullscreen tests read the distributed notifications yabai+ posts to the payload.
 //
 static bool angry_rfs_posted(const char *name, const char *object)
 {

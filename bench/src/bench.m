@@ -1,5 +1,5 @@
 //
-// NOTE: in-process benchmarks for the code yabai runs on every event and
+// NOTE: in-process benchmarks for the code yabai+ runs on every event and
 // message: layout trees, rules, signals, the message parser, the event queue,
 // the containers and the SkyLight reads behind queries. The file pulls in the
 // test suite for its fakes, so nothing measured here can move, focus or hide a
@@ -461,7 +461,7 @@ static void run_signals_add_remove(void *ctx, uint64_t n)
 }
 
 // ---------------------------------------------------------------------------
-// messages: what the daemon does for one `yabai -m` call, minus the socket
+// messages: what the daemon does for one `yabai-plus -m` call, minus the socket
 // ---------------------------------------------------------------------------
 
 struct bench_msg_ctx

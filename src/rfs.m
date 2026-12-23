@@ -394,7 +394,7 @@ static void rfs_start_loader(struct application *application, uint64_t generatio
 
 //
 // NOTE: the daemon ignores SIGCHLD, so the exit status of the loader is lost to waitpid; the shell
-// prints it instead. A payload that is already loaded (yabai restarted) answers the hello right away.
+// prints it instead. A payload that is already loaded (yabai+ restarted) answers the hello right away.
 //
 char *rfs_load(struct application *application)
 {

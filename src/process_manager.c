@@ -99,7 +99,7 @@ uint64_t process_manager_active_space_for_psn(int connection)
         if (!list) continue;
 
         //
-        // NOTE(asmvik): display_space_list(..) uses a linear allocator,
+        // NOTE: display_space_list(..) uses a linear allocator,
         // and so we only need to track the beginning of the first list along
         // with the total number of windows that have been allocated.
         //
@@ -179,7 +179,7 @@ static PROCESS_EVENT_HANDLER(process_handler)
         if (process_manager_find_process(pm, &psn)) {
 
             //
-            // NOTE(asmvik): Some garbage applications (e.g Steam) are reported twice with the same PID and PSN for some hecking reason.
+            // NOTE: Some garbage applications (e.g Steam) are reported twice with the same PID and PSN for some hecking reason.
             // It is by definition NOT possible for two processes to exist at the same time with the same PID and PSN.
             // If we detect such a scenario we simply discard the dupe notification..
             //
@@ -218,7 +218,7 @@ static PROCESS_EVENT_HANDLER(process_handler)
         if (!process) {
             //
             // NOTE: A process running under a debugger is not tracked, as an accessibility request to one that is
-            // stopped at a breakpoint would block yabai. Activating it should still bring the user to its space,
+            // stopped at a breakpoint would block yabai+. Activating it should still bring the user to its space,
             // and that only takes WindowServer, which answers for the process whether it is stopped or not.
             //
 

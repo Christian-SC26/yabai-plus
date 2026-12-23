@@ -98,9 +98,9 @@ $(APP_CONTENTS)/MacOS/$(NAME): ./src/client.c ./src/client.h
 	mkdir -p $(APP_CONTENTS)/MacOS
 	xcrun clang ./src/client.c -std=c11 -Wall -Wextra -O2 -mmacosx-version-min=27.0 -arch arm64 -o $@
 
-$(APP_CONTENTS)/Info.plist: $(INFO_PLIST) $(ASSET_PATH)/AppIcon.icns ./src/yabai.c
+$(APP_CONTENTS)/Info.plist: $(INFO_PLIST) $(ASSET_PATH)/AppIcon.icns LICENSE.txt ./src/yabai.c
 	mkdir -p $(APP_CONTENTS)/Resources
-	cp $(ASSET_PATH)/AppIcon.icns $(DOC_PATH)/$(NAME).1 $(APP_CONTENTS)/Resources/
+	cp $(ASSET_PATH)/AppIcon.icns $(DOC_PATH)/$(NAME).1 LICENSE.txt $(APP_CONTENTS)/Resources/
 	cp $(INFO_PLIST) $@
 	plutil -replace CFBundleShortVersionString -string $(VERSION) $@
 	plutil -replace CFBundleVersion -string $(VERSION) $@

@@ -20,7 +20,7 @@ void update_window_notifications(void)
     uint32_t *window_list = malloc(sizeof(uint32_t) * capacity);
     if (!window_list) return;
 
-    // NOTE(asmvik): Subscribe to all windows for window_destroyed, ordered, and visibility notifications
+    // NOTE: Subscribe to all windows for window_destroyed, ordered, and visibility notifications
     table_for (struct window *window, g_window_manager.window, {
         if (window_count < capacity) {
             window_list[window_count++] = window->id;
@@ -177,7 +177,7 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
         workspace_application_observe_finished_launching(g_workspace_context, process);
 
         //
-        // NOTE(asmvik): Do this again in case of race-conditions between the previous check and key-value observation subscription.
+        // NOTE: Do this again in case of race-conditions between the previous check and key-value observation subscription.
         // Not actually sure if this can happen in practice..
         //
 
@@ -196,7 +196,7 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
         workspace_application_observe_activation_policy(g_workspace_context, process);
 
         //
-        // NOTE(asmvik): Do this again in case of race-conditions between the previous check and key-value observation subscription.
+        // NOTE: Do this again in case of race-conditions between the previous check and key-value observation subscription.
         // Not actually sure if this can happen in practice..
         //
 
@@ -211,7 +211,7 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
     }
 
     //
-    // NOTE(asmvik): If we somehow receive a duplicate launched event due to the subscription-timing-mess above,
+    // NOTE: If we somehow receive a duplicate launched event due to the subscription-timing-mess above,
     // simply ignore the event..
     //
 
@@ -316,7 +316,7 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
                 //
                 // :AXBatching
                 //
-                // NOTE(asmvik): Batch all operations and mark the view as dirty so that we can perform a single flush,
+                // NOTE: Batch all operations and mark the view as dirty so that we can perform a single flush,
                 // making sure that each window is only moved and resized a single time, when the final layout has been computed.
                 // This is necessary to make sure that we do not call the AX API for each modification to the tree.
                 //
@@ -342,7 +342,7 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
     //
     // :AXBatching
     //
-    // NOTE(asmvik): Flush previously batched operations if the view is marked as dirty.
+    // NOTE: Flush previously batched operations if the view is marked as dirty.
     // This is necessary to make sure that we do not call the AX API for each modification to the tree.
     //
 
@@ -408,7 +408,7 @@ static EVENT_HANDLER(APPLICATION_TERMINATED)
             //
             // :AXBatching
             //
-            // NOTE(asmvik): Batch all operations and mark the view as dirty so that we can perform a single flush,
+            // NOTE: Batch all operations and mark the view as dirty so that we can perform a single flush,
             // making sure that each window is only moved and resized a single time, when the final layout has been computed.
             // This is necessary to make sure that we do not call the AX API for each modification to the tree.
             //
@@ -446,7 +446,7 @@ static EVENT_HANDLER(APPLICATION_TERMINATED)
     //
     // :AXBatching
     //
-    // NOTE(asmvik): Flush previously batched operations if the view is marked as dirty.
+    // NOTE: Flush previously batched operations if the view is marked as dirty.
     // This is necessary to make sure that we do not call the AX API for each modification to the tree.
     //
 
@@ -640,8 +640,8 @@ allow:
         }
     }
 
-    // NOTE: a window can appear without yabai seeing kAXWindowCreated, such as one that was
-    // ordered out while yabai captured the application at startup; capture it on the next switch.
+    // NOTE: a window can appear without yabai+ seeing kAXWindowCreated, such as one that was
+    // ordered out while yabai+ captured the application at startup; capture it on the next switch.
     // The AX probe can block while the application is busy, so do it at most once a second.
     uint64_t check_at = read_os_timer();
     bool check_untracked = !application->untracked_checked_at || (check_at - application->untracked_checked_at) >= read_os_freq();
@@ -863,7 +863,7 @@ static EVENT_HANDLER(APPLICATION_VISIBLE)
             //
             // :AXBatching
             //
-            // NOTE(asmvik): Batch all operations and mark the view as dirty so that we can perform a single flush,
+            // NOTE: Batch all operations and mark the view as dirty so that we can perform a single flush,
             // making sure that each window is only moved and resized a single time, when the final layout has been computed.
             // This is necessary to make sure that we do not call the AX API for each modification to the tree.
             //
@@ -884,7 +884,7 @@ static EVENT_HANDLER(APPLICATION_VISIBLE)
     //
     // :AXBatching
     //
-    // NOTE(asmvik): Flush previously batched operations if the view is marked as dirty.
+    // NOTE: Flush previously batched operations if the view is marked as dirty.
     // This is necessary to make sure that we do not call the AX API for each modification to the tree.
     //
 
@@ -925,7 +925,7 @@ static EVENT_HANDLER(APPLICATION_HIDDEN)
             //
             // :AXBatching
             //
-            // NOTE(asmvik): Batch all operations and mark the view as dirty so that we can perform a single flush,
+            // NOTE: Batch all operations and mark the view as dirty so that we can perform a single flush,
             // making sure that each window is only moved and resized a single time, when the final layout has been computed.
             // This is necessary to make sure that we do not call the AX API for each modification to the tree.
             //
@@ -945,7 +945,7 @@ static EVENT_HANDLER(APPLICATION_HIDDEN)
     //
     // :AXBatching
     //
-    // NOTE(asmvik): Flush previously batched operations if the view is marked as dirty.
+    // NOTE: Flush previously batched operations if the view is marked as dirty.
     // This is necessary to make sure that we do not call the AX API for each modification to the tree.
     //
 
@@ -1836,7 +1836,7 @@ static EVENT_HANDLER(SLS_WINDOW_HIDDEN)
     // AX event of the incoming tab arrives, and WINDOW_CREATED hands the node of that predecessor to the new
     // tab. Untiling the predecessor here first leaves no node to hand over: the new tab is tiled as a new
     // window and the layout reflows twice, which flickers. The tab group can not be told apart yet either,
-    // as yabai may not know the second tab. Decide once the handover had its chance: by then the outgoing
+    // as yabai+ may not know the second tab. Decide once the handover had its chance: by then the outgoing
     // tab is a WINDOW_TAB_MEMBER, and a window that is still managed and ordered out was really hidden.
     //
     if (g_window_manager.window_native_tabs && !param1) {
@@ -2613,7 +2613,7 @@ static EVENT_HANDLER(MOUSE_MOVED)
         if (g_window_manager.ffm_mode == FFM_AUTOFOCUS) {
 
             //
-            // NOTE(asmvik): Look for a window with role AXSheet or AXDrawer
+            // NOTE: Look for a window with role AXSheet or AXDrawer
             // and forward focus to it because we are not allowed to focus the main
             // window in these cases.
             //
@@ -2646,7 +2646,7 @@ static EVENT_HANDLER(MOUSE_MOVED)
         } else if (g_window_manager.ffm_mode == FFM_AUTORAISE) {
 
             //
-            // NOTE(asmvik): If any **floating** window would be fully occluded by
+            // NOTE: If any **floating** window would be fully occluded by
             // autoraising the window below the cursor we do not actually perform the
             // focus change, as it is likely that the user is trying to reach for the
             // smaller window that sits on top of the window we would otherwise raise.

@@ -20,7 +20,7 @@ typedef bool (test_function)(void);
 // NOTE: the suite runs inside a logged-in GUI session. Tests may read the real
 // displays, spaces and Dock, and only assert what holds on any such session
 // (the Dock is on some display, the active space is visible, ...). Nothing a
-// test does can change the session: every call yabai uses to move, focus,
+// test does can change the session: every call yabai+ uses to move, focus,
 // order, hide or spawn is replaced by a fake below, the scripting addition is
 // out of reach, and window queries use a window the suite owns.
 //
@@ -273,7 +273,7 @@ int posix_spawn(pid_t *restrict pid, const char *restrict path,
 }
 
 //
-// NOTE: the calls through which yabai changes the session (focus, spaces,
+// NOTE: the calls through which yabai+ changes the session (focus, spaces,
 // window order, alpha, level, transforms, the cursor, synthesized events,
 // accessibility writes) never reach the system during the tests. The fakes
 // succeed, and keep what a test may want to check.
@@ -1684,7 +1684,7 @@ static void tests_init_process(void)
     g_event_loop.tail = g_event_loop.head;
 
     //
-    // NOTE: the process-wide state yabai sets up at launch, so that no test
+    // NOTE: the process-wide state yabai+ sets up at launch, so that no test
     // depends on another test having run configure_settings_and_acquire_lock
     // or process_manager_begin first.
     //

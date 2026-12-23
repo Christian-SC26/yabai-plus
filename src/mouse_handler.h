@@ -11,7 +11,7 @@
 
 #define MOUSE_EVENT_MASK_FFM (MOUSE_EVENT_MASK) | (1 << kCGEventMouseMoved)
 
-// NOTE: only asked for while mouse_scroll_modifier is set, so that scrolling does not pass through yabai otherwise.
+// NOTE: only asked for while mouse_scroll_modifier is set, so that scrolling does not pass through yabai+ otherwise.
 #define MOUSE_EVENT_MASK_SCROLL (1 << kCGEventScrollWheel)
 
 // NOTE: how far a mouse without gestures, or a trackpad without the scripting-addition, scrolls to go by one column.
