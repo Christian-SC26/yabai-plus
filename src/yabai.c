@@ -12,6 +12,7 @@
 #define SERVICE_RESTART_OPT     "--restart-service"
 #define SERVICE_STOP_OPT        "--stop-service"
 #define SETTINGS_OPT            "--settings"
+#define EXAMPLE_OPT             "--example"
 #define CONFIG_OPT_LONG         "--config"
 #define CONFIG_OPT_SHRT         "-c"
 #define DEBUG_VERBOSE_OPT_LONG  "--verbose"
@@ -52,7 +53,7 @@ pid_t g_pid;
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-static inline bool configure_settings_and_acquire_lock(void)
+static inline void configure_files(void)
 {
     char *user = getenv("USER");
     if (!user) {
@@ -62,6 +63,11 @@ static inline bool configure_settings_and_acquire_lock(void)
     snprintf(g_sa_socket_file, sizeof(g_sa_socket_file), SA_SOCKET_PATH_FMT, user);
     snprintf(g_socket_file, sizeof(g_socket_file), SOCKET_PATH_FMT, user);
     snprintf(g_lock_file, sizeof(g_lock_file), LCFILE_PATH_FMT, user);
+}
+
+static inline bool configure_settings_and_acquire_lock(void)
+{
+    configure_files();
 
     NSApplicationLoad();
     g_pid = getpid();
@@ -174,6 +180,14 @@ static void parse_arguments(int argc, char **argv)
 
     if (string_equals(argv[1], SETTINGS_OPT)) {
         exit(notify_post(APP_SETTINGS_NOTIFICATION) == NOTIFY_STATUS_OK ? EXIT_SUCCESS : EXIT_FAILURE);
+    }
+
+    // NOTE: only the menu and the first start use it, so it is not in the help.
+    if (string_equals(argv[1], EXAMPLE_OPT)) {
+        configure_files();
+        signal(SIGPIPE, SIG_IGN);
+        app_example();
+        exit(EXIT_SUCCESS);
     }
 
     if (string_equals(argv[1], SCRPT_ADD_UNINSTALL_OPT)) {

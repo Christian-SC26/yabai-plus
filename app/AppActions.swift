@@ -24,6 +24,26 @@ enum AppActions {
         NSWorkspace.shared.open([file], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
     }
 
+    /// The example, if it is open. It is the same program, started a second time.
+    static var example: NSRunningApplication? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").first {
+            $0.processIdentifier != getpid() && $0.activationPolicy == .regular
+        }
+    }
+
+    static func showExample() {
+        if let example {
+            example.activate()
+            return
+        }
+
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        configuration.addsToRecentItems = false
+        configuration.arguments = ["--example"]
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)
+    }
+
     static func restart() {
         guard let executable = Bundle.main.executableURL else { return }
         _ = try? Process.run(executable, arguments: ["--restart-service"])

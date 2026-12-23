@@ -17,6 +17,16 @@ enum MainMenu {
         return menu
     }
 
+    /// The example is in the Dock and has a menu bar.
+    static func makeForExample() -> NSMenu {
+        let menu = NSMenu()
+        add(to: menu, [
+            (localized("Close", "Закрыть"), #selector(NSWindow.performClose), "w"),
+            (localized("End the Example", "Завершить пример"), #selector(NSApplication.terminate), "q"),
+        ])
+        return menu
+    }
+
     private static func add(to menu: NSMenu, _ items: [(title: String, action: Selector, key: String)]) {
         let submenu = NSMenu()
         for item in items {

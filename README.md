@@ -34,7 +34,9 @@ ditto "bin/yabai+.app" "/Applications/yabai+.app"
 
 Open yabai+ in the Applications folder. It asks for [access to your windows](#access-to-your-windows), and from then on it starts at login.
 
-Windows stay where they are until you choose a layout: click the icon in the menu bar for the space you are on, or open **Settings… → Tiling** for all of them.
+At the first start it asks how to arrange your windows. You can change that later: click the icon in the menu bar for the space you are on, or open **Settings… → Tiling** for all of them.
+
+To get to know `scroll`, choose **Show an Example** in the menu. It fills a new space with colored windows, one of each kind of column, that say what can be done with them. It goes away without a trace when you end it.
 
 To update, replace the application and choose **Restart yabai+** in its menu.
 

@@ -9,6 +9,7 @@ private final class App {
     private let model: SettingsModel
     let settingsWindow: SettingsWindow
     private let statusMenu: StatusMenu
+    private var layoutChoiceWindow: LayoutChoiceWindow?
     private var configExit: (any DispatchSourceProcess)?
     private var isStarted = false
 
@@ -36,6 +37,16 @@ private final class App {
         }
     }
 
+    private func showFirstWindow() {
+        if LayoutChoiceWindow.isNeeded(for: model) {
+            let window = LayoutChoiceWindow(model: model)
+            layoutChoiceWindow = window
+            window.show()
+        } else if Self.wasWelcomed {
+            settingsWindow.show()
+        }
+    }
+
     static func prepare() {
         let application = NSApplication.shared
         application.setActivationPolicy(.accessory)
@@ -60,6 +71,7 @@ private final class App {
             await model.applySavedSettings()
             app_config_loaded()
             await model.load()
+            showFirstWindow()
         }
     }
 }
@@ -88,7 +100,17 @@ public func appBegin(_ configPID: Int32) {
         App.shared = app
         App.delegate.reopen = app.settingsWindow.show
         app.begin(configPID: configPID)
-        if App.wasWelcomed { Task { app.settingsWindow.show() } }
+    }
+}
+
+@c(app_example)
+public func appExample() {
+    MainActor.assumeIsolated {
+        let example = Example()
+        NSApplication.shared.setActivationPolicy(.regular)
+        NSApp.mainMenu = MainMenu.makeForExample()
+        NSApp.delegate = example
+        withExtendedLifetime(example) { NSApp.run() }
     }
 }
 

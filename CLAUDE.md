@@ -25,8 +25,7 @@ Next, proposed but not started or confirmed:
   not been tried since it notarizes the application. The workflow writes the cask in the Homebrew tap, also untried, and needs
   the secret `HOMEBREW_TAP_DEPLOY_KEY`, which is not there yet.
 - A new name and icon. The user will choose both, the grey icon only fills in until then (`assets/icon/icon.svg`, `make icon`). Then everything is renamed at once, from `src/names.h` on.
-- A first start without `yabairc` that arranges windows (the layout is `float` until something sets another), and key bindings
-  of its own.
+- Key bindings of its own.
 
 Tags, releases and pull requests only when the user asks for them.
 
@@ -35,15 +34,15 @@ Tags, releases and pull requests only when the user asks for them.
 Done: cleanup, renaming, slides of `scroll` and `accordion`, space slide and fade, `window_animation_duration`, windows
 that change their size in `scroll` and `accordion` (all animated in the Dock), remembered places of windows, and columns
 of `scroll` that are an accordion (`window --toggle column-accordion`), the menu and the settings window, and `yabai+.app`
-with a window for the first start. The whole code was searched for bugs and dead code. `CHANGELOG.md` was started anew for
-1.0. What was changed and fixed before that, in detail, is in the one of commit `eb3c82d`, Unreleased.
+with windows for the first start (access, then the choice of a layout) and an example of `scroll`. The whole code was
+searched for bugs and dead code. `CHANGELOG.md` was started anew for 1.0. What was changed and fixed before that, in
+detail, is in the one of commit `eb3c82d`, Unreleased.
 
 Known gaps:
 - Beside a second display, windows of `scroll` and `accordion` still change their size without the animation
   (`can_show_resizes` in `view_flush_linear`). Animations have not been tried on two displays.
 - After a restart, windows go back to their places (`struct window_place` and the trees of `bsp`, `places.json`), but a stack
   within the row of `scroll` does not, and a window that was made to float by hand is tiled again.
-- Windows of programs without a bundle are missed at times when they start (a race with their activation policy).
 
 ## Working on it
 
@@ -65,6 +64,10 @@ Known gaps:
 
 ## Things that cost time
 
+- yabai+ leaves its own windows alone. The example (`app/Example.swift`) is therefore a second instance, `yabai+ --example`.
+- `NSRunningApplication` can keep the values from the launch for good, without a notification (2 of 12 starts). Ask a new one.
+- Mission Control belongs to the program WindowManager since macOS 27, not to the Dock. Its buttons can add and remove spaces
+  with System Integrity Protection turned on (`app/MissionControl.swift`).
 - Never set a transform on a real window. When the Dock dies the window server takes it back, and the window is drawn far from
   its place. Only pictures of windows are scaled; the window is hidden with system alpha 0 in the meantime.
 - Windows of the Dock are above all others of their level. A picture covers more than its window did, hence `window_cover`.

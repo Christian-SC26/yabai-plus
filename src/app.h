@@ -41,6 +41,7 @@ void app_config_loaded(void);
 void app_welcome(void);
 void app_begin(int config_pid);
 void app_show_settings(void);
+void app_example(void);
 void app_show_wrong_folder(void);
 void app_show_start_failure(void);
 

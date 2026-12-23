@@ -30,7 +30,13 @@ actor Daemon {
     }
 
     func spaces() throws -> [Space] {
-        let text = try send(["query", "--spaces", "index,display,type,label,has-focus"])
+        let text = try send(["query", "--spaces", "id,index,display,type,label,has-focus"])
         return try JSONDecoder().decode([Space].self, from: Data(text.utf8))
+    }
+
+    /// What macOS calls the display with this index.
+    func displayID(_ index: Int) throws -> UInt32 {
+        let text = try send(["query", "--displays", "id", "--display", String(index)])
+        return try JSONDecoder().decode([String: UInt32].self, from: Data(text.utf8))["id"] ?? 0
     }
 }

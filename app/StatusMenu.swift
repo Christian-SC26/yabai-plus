@@ -68,6 +68,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
         add(localized("Settings…", "Настройки…"), "gearshape", key: ",") { [settingsWindow] in settingsWindow.show() }
         add(localized("Open yabairc", "Открыть yabairc"), "doc.text", action: AppActions.openConfig)
+        if let example = AppActions.example {
+            add(localized("End the Example", "Завершить пример"), "xmark.rectangle") { example.terminate() }
+        } else {
+            add(localized("Show an Example", "Показать пример"), "play.rectangle", action: AppActions.showExample)
+        }
         menu.addItem(.separator())
         add(localized("Restart yabai+", "Перезапустить yabai+"), "arrow.clockwise", action: AppActions.restart)
         add(localized("Quit yabai+", "Завершить yabai+"), "power", action: AppActions.quit)
