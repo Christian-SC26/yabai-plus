@@ -294,18 +294,19 @@ static bool get_config_file(char *restrict filename, char *restrict buffer, int 
     return file_exists(buffer);
 }
 
-static void exec_config_file(char *config_file, int config_file_size)
+// NOTE: returns the process that runs it, or 0 if there is none.
+static int exec_config_file(char *config_file, int config_file_size)
 {
     if (config_file[0] == '\0' && !get_config_file("yabairc", config_file, config_file_size)) {
-        warn("yabai-plus: could not locate config file..\n");
-        notify("configuration", "could not locate config file..");
-        return;
+        debug("yabai-plus: there is no config file..\n");
+        config_file[0] = '\0';
+        return 0;
     }
 
     if (!file_exists(config_file)) {
         warn("yabai-plus: configuration file '%s' does not exist..\n", config_file);
         notify("configuration", "file '%s' does not exist..", config_file);
-        return;
+        return 0;
     }
 
     // NOTE: a name without a slash is a file in the current directory, and not a command to look up in PATH.
@@ -322,6 +323,8 @@ static void exec_config_file(char *config_file, int config_file_size)
         warn("yabai-plus: failed to load config file '%s'\n", config_file);
         notify("configuration", "failed to load file '%s'", config_file);
     }
+
+    return max(pid, 0);
 }
 
 //

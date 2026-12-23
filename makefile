@@ -11,6 +11,9 @@ SMP_PATH       = ./examples
 ARCH_PATH      = ./archive
 OSAX_SRC       = ./src/osax/payload_bin.c ./src/osax/loader_bin.c ./src/osax/rfs_payload_bin.c
 YABAI_SRC      = ./src/manifest.m $(OSAX_SRC)
+APP_SRC        = $(wildcard ./app/*.swift)
+APP_FLAGS      = -Onone
+APP_OBJECT     = $(BUILD_PATH)/app.o
 OSAX_PATH      = ./src/osax
 INFO_PLIST     = $(ASSET_PATH)/Info.plist
 BINS           = $(BUILD_PATH)/$(NAME)
@@ -26,6 +29,7 @@ tsan: BUILD_FLAGS=-std=c11 -Wall -Wextra -g -O0 -fvisibility=hidden -fsanitize=t
 tsan: clean-build $(BINS)
 
 install: BUILD_FLAGS=-std=c11 -Wall -Wextra -DNDEBUG -O3 -fvisibility=hidden -mmacosx-version-min=27.0 -fno-objc-arc -arch arm64 -sectcreate __TEXT __info_plist $(INFO_PLIST)
+install: APP_FLAGS=-O
 install: clean-build $(BINS) icon
 
 $(OSAX_SRC): $(OSAX_PATH)/loader.m $(OSAX_PATH)/payload.m $(OSAX_PATH)/arm64_payload.m $(OSAX_PATH)/rfs_payload.m $(OSAX_PATH)/animator.m $(OSAX_PATH)/spring.h $(OSAX_PATH)/common.h ./src/names.h ./src/misc/hashtable.h
@@ -83,6 +87,10 @@ clean-build:
 clean: clean-build
 	rm -f $(OSAX_SRC)
 
-$(BUILD_PATH)/$(NAME): $(YABAI_SRC)
+# The menu and the settings window are Swift. They become one object that is linked into the same binary; the Swift runtime
+# is part of macOS.
+$(BUILD_PATH)/$(NAME): $(YABAI_SRC) $(APP_SRC) ./src/app.h
 	mkdir -p $(BUILD_PATH)
-	xcrun clang $^ $(BUILD_FLAGS) $(CLI_FLAGS) $(FRAMEWORK_PATH) $(FRAMEWORK) -o $@
+	xcrun swiftc $(APP_SRC) $(APP_FLAGS) -g -swift-version 6 -parse-as-library -wmo -module-name YabaiPlusApp -import-objc-header ./src/app.h -target arm64-apple-macosx27.0 -emit-object -o $(APP_OBJECT)
+	xcrun clang $(YABAI_SRC) $(APP_OBJECT) $(BUILD_FLAGS) $(CLI_FLAGS) $(FRAMEWORK_PATH) $(FRAMEWORK) -L$(shell xcrun --show-sdk-path)/usr/lib/swift -Wl,-rpath,/usr/lib/swift -o $@
+	rm -f $(APP_OBJECT)

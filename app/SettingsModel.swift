@@ -1,0 +1,178 @@
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class SettingsModel {
+    private(set) var spaces: [Space] = []
+    private(set) var hasScriptingAddition = true
+    var failure: String?
+
+    /// What the daemon uses now, by the key of the setting.
+    private var values: [String: String] = [:]
+
+    /// What it used before the app changed it: what `yabairc` says, or the default.
+    private var originals: [String: String] = [:]
+
+    private var file: SettingsFile
+
+    // NOTE: a slider changes faster than windows can follow. While one value is on its way, only the last one waits.
+    @ObservationIgnored private var waiting: [String: String] = [:]
+    @ObservationIgnored private var sending: Set<String> = []
+    @ObservationIgnored private var saving: Task<Void, Never>?
+
+    init(configFile: URL) {
+        file = SettingsFile(url: configFile.deletingLastPathComponent().appending(path: "settings"))
+    }
+
+    var hasFailure: Bool {
+        get { failure != nil }
+        set { if !newValue { failure = nil } }
+    }
+
+    var fileURL: URL { file.url }
+    var hasChanges: Bool { !file.entries.isEmpty }
+
+    /// Applies what was saved, after `yabairc` has run.
+    func applySavedSettings() async {
+        for entry in file.entries {
+            originals[entry.key] = await read(entry.key)
+            // NOTE: a space can be missing for now, for example because its display is. That is no reason to forget its layout.
+            _ = try? await Daemon.shared.send(Self.arguments(entry.key) + [entry.value])
+        }
+        await load()
+    }
+
+    /// Reads everything, as settings can change from the command line at any time.
+    func load() async {
+        await load(SettingsSection.allCases.flatMap(\.groups).flatMap(\.settings).map(\.key))
+        hasScriptingAddition = await Daemon.shared.hasScriptingAddition()
+    }
+
+    func load(_ keys: [String]) async {
+        for key in keys {
+            let value = await read(key)
+            if !sending.contains(key) { values[key] = value }
+        }
+        await loadSpaces()
+    }
+
+    private func loadSpaces() async {
+        spaces = (try? await Daemon.shared.spaces()) ?? []
+        for space in spaces where !sending.contains(space.layoutKey) {
+            values[space.layoutKey] = space.type
+        }
+    }
+
+    // MARK: Values
+
+    subscript(text key: String) -> String {
+        get { values[key] ?? "" }
+        set { set(key, newValue) }
+    }
+
+    subscript(isOn key: String) -> Bool {
+        get { values[key] == "on" }
+        set { set(key, newValue ? "on" : "off") }
+    }
+
+    subscript(number key: String) -> Double {
+        get { Double(values[key] ?? "") ?? 0 }
+        set { set(key, Self.format(newValue)) }
+    }
+
+    subscript(wholeNumber key: String) -> Double {
+        get { self[number: key] }
+        set { set(key, String(Int(max(newValue, 0).rounded()))) }
+    }
+
+    /// What the setting goes back to, or nil if the app did not change it.
+    func original(of key: String) -> String? {
+        file[key] == nil ? nil : originals[key]
+    }
+
+    // MARK: Changes
+
+    func set(_ key: String, _ value: String) {
+        guard values[key] != value else { return }
+        if file[key] == nil { originals[key] = values[key] }
+
+        values[key] = value
+        file[key] = value
+        save()
+        enqueue(key, value)
+    }
+
+    func reset(_ key: String) {
+        guard file[key] != nil else { return }
+
+        file[key] = nil
+        save()
+        if let original = originals.removeValue(forKey: key) {
+            values[key] = original
+            enqueue(key, original)
+        }
+    }
+
+    func resetAll() {
+        file.entries.map(\.key).forEach(reset)
+    }
+
+    private func enqueue(_ key: String, _ value: String) {
+        waiting[key] = value
+        guard sending.insert(key).inserted else { return }
+
+        Task {
+            while let value = waiting.removeValue(forKey: key) {
+                await send(key, value)
+            }
+            sending.remove(key)
+
+            // NOTE: the layout of all spaces changes with the default one.
+            if key.hasSuffix("layout") { await loadSpaces() }
+        }
+    }
+
+    private func send(_ key: String, _ value: String) async {
+        do {
+            try await Daemon.shared.send(Self.arguments(key) + [value])
+        } catch let error as Daemon.Failure {
+            failure = error.message
+            let current = await read(key)
+            values[key] = current
+            if file[key] != nil {
+                file[key] = current == originals[key] ? nil : current
+                save()
+            }
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    private func read(_ key: String) async -> String? {
+        let text = try? await Daemon.shared.send(Self.arguments(key))
+        // NOTE: the only value that is printed in another way than it is written.
+        return key == "focus_follows_mouse" && text == "disabled" ? "off" : text
+    }
+
+    private func save() {
+        saving?.cancel()
+        saving = Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            do {
+                try file.save()
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
+    }
+
+    private static func arguments(_ key: String) -> [String] {
+        ["config"] + key.split(separator: " ").map(String.init)
+    }
+
+    private static func format(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(0...2)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
+    }
+}

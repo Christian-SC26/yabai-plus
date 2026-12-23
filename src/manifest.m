@@ -18,6 +18,7 @@
 #include <fcntl.h>
 #include <regex.h>
 #include <signal.h>
+#include <notify.h>
 #include <unistd.h>
 #include <sys/wait.h>
 #include <sys/stat.h>
@@ -70,6 +71,7 @@
 #include "mouse_handler.h"
 #include "layout_store.h"
 #include "event_serialize.h"
+#include "app.h"
 
 #include "sa.m"
 #include "mission_control.c"
@@ -91,4 +93,6 @@
 #include "mouse_handler.c"
 #include "layout_store.m"
 #include "rfs.m"
+#include "app.c"
+
 #include "yabai.c"

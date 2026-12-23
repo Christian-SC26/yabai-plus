@@ -10,6 +10,7 @@
 #define SERVICE_START_OPT       "--start-service"
 #define SERVICE_RESTART_OPT     "--restart-service"
 #define SERVICE_STOP_OPT        "--stop-service"
+#define SETTINGS_OPT            "--settings"
 #define CLIENT_OPT_LONG         "--message"
 #define CLIENT_OPT_SHRT         "-m"
 #define CONFIG_OPT_LONG         "--config"
@@ -238,6 +239,7 @@ static void parse_arguments(int argc, char **argv)
                         "    --start-service        Enable, load, and start the launchd service.\n"
                         "    --restart-service      Attempts to restart the service instance.\n"
                         "    --stop-service         Stops a running instance of the service.\n"
+                        "    --settings             Show the settings window of a running instance of yabai-plus.\n"
                         "    --message, -m <msg>    Send message to a running instance of yabai-plus.\n"
                         "    --config, -c <config>  Use the specified configuration file.\n"
                         "    --verbose, -V          Output debug information to stdout.\n"
@@ -257,6 +259,10 @@ static void parse_arguments(int argc, char **argv)
     if ((string_equals(argv[1], CLIENT_OPT_LONG)) ||
         (string_equals(argv[1], CLIENT_OPT_SHRT))) {
         exit(client_send_message(argc-1, argv+1));
+    }
+
+    if (string_equals(argv[1], SETTINGS_OPT)) {
+        exit(notify_post(APP_SETTINGS_NOTIFICATION) == NOTIFY_STATUS_OK ? EXIT_SUCCESS : EXIT_FAILURE);
     }
 
     if (string_equals(argv[1], SCRPT_ADD_UNINSTALL_OPT)) {
@@ -400,7 +406,10 @@ int main(int argc, char **argv)
         error("yabai-plus: could not start message loop! abort..\n");
     }
 
-    exec_config_file(g_config_file, sizeof(g_config_file));
+    app_begin(exec_config_file(g_config_file, sizeof(g_config_file)));
+
+    int settings_token;
+    notify_register_dispatch(APP_SETTINGS_NOTIFICATION, &settings_token, dispatch_get_main_queue(), ^(int token) { (void) token; app_show_settings(); });
 
     [NSApp run];
 
