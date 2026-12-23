@@ -40,6 +40,8 @@ Known gaps:
   (`can_show_resizes` in `view_flush_linear`). Animations have not been tried on two displays.
 - After a restart, windows of `scroll` go back to their places (`struct window_place`, `places.json`), but a zoom, a stack
   within the row and the tree of `bsp` do not.
+- At start, `yabairc` turns on the layout before its rules apply. A window that a rule with `manage=off` lets float is tiled for a
+  moment and stays where its tile was, so it has another place after each restart.
 - Windows of programs without a bundle are missed at times when they start (a race with their activation policy, also in the fork).
 - In the fork, a window that grows in `scroll` still jumps over others first. The fix needs the animator of yabai+.
 - The fixes of the audit that the fork needs too are on its local branch `fixes-from-yabai-plus` (built and tested, neither merged
