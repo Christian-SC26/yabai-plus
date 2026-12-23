@@ -69,6 +69,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Real fullscreen**: a window in native fullscreen can leave it again, and applications that hide the menu bar themselves are left alone
 - **Dock**: a client that hangs up early could end the Dock, and every message left some memory behind there. `--load-sa` reports a payload that did not start
 - **Config files with a space in their path** were not run when executable
+- **`window --focus east` and `west` into an accordion column of the `scroll` layout**: focus goes to the window that is expanded there, instead of expanding the one on top
 
 ## [7.13.0] - 2026-12-22
 ### Added

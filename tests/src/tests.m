@@ -1117,6 +1117,7 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(matchesSessionEntriesWithTheWindowsThatFitBest)                 \
     ANGRY_ENTRY(restoresLeavesOfTreeWithTheirOwnWindowsAndStacks)                 \
     ANGRY_ENTRY(foldsColumnOfScrollRowAroundItsFocusedWindow)                   \
+    ANGRY_ENTRY(entersAccordionColumnAtItsExpandedWindow)                  \
     ANGRY_ENTRY(ordersWindowsOfAccordionColumnFromLastToFirst)                  \
     ANGRY_ENTRY(keepsAccordionColumnWhenWindowsAreAddedAgain)                   \
     ANGRY_ENTRY(putsScrollWindowsBackInTheirPlacesWhateverOrderTheyComeIn)      \

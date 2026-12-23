@@ -2069,6 +2069,28 @@ ANGRY_TEST(foldsColumnOfScrollRowAroundItsFocusedWindow)
                      kept_height == 550);
 }
 
+ANGRY_TEST(entersAccordionColumnAtItsExpandedWindow)
+{
+    struct window_manager saved = g_window_manager;
+    struct angry_row row;
+    angry_folded_row_begin(&row, 8201);
+    g_window_manager.focused_window_id = 8203;
+    window_node_update(row.view, row.view->root);
+
+    struct window_node *last     = view_find_window_node(row.view, 8202);
+    struct window_node *expanded = view_find_window_node(row.view, 8201);
+    bool is_expanded = view_scroll_column_entry(row.view, last, DIR_WEST) == expanded;
+    bool is_same     = view_scroll_column_entry(row.view, last, DIR_SOUTH) == last;
+
+    angry_row_end(&row);
+    g_window_manager.focused_window_id       = saved.focused_window_id;
+    g_window_manager.scroll_peek_width       = saved.scroll_peek_width;
+    g_window_manager.scroll_column_width     = saved.scroll_column_width;
+    g_window_manager.accordion_ribbon_width  = saved.accordion_ribbon_width;
+
+    ANGRY_ASSERT_ALL("from the side, an accordion column must be entered at its expanded window", is_expanded, is_same);
+}
+
 ANGRY_TEST(ordersWindowsOfAccordionColumnFromLastToFirst)
 {
     struct window_manager saved = g_window_manager;

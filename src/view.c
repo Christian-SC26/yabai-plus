@@ -3863,6 +3863,16 @@ static inline int area_distance_in_direction(struct area *r1, CGPoint r1_max, st
     return INT_MAX;
 }
 
+//
+// NOTE: going to a column from the side, its window that had focus last is meant. The windows of an accordion column are
+// ordered by their place, so their rank does not tell which one that is.
+//
+static struct window_node *view_scroll_column_entry(struct view *view, struct window_node *node, int direction)
+{
+    if (view->layout != VIEW_SCROLL || (direction != DIR_EAST && direction != DIR_WEST)) return node;
+    return window_node_column_is_accordion(node) ? window_node_column_expanded(node) : node;
+}
+
 struct window_node *view_find_window_node_in_direction(struct view *view, struct window_node *source, int direction)
 {
     int window_count;
@@ -3889,7 +3899,7 @@ struct window_node *view_find_window_node_in_direction(struct view *view, struct
         }
     }
 
-    return best_node;
+    return best_node ? view_scroll_column_entry(view, best_node, direction) : NULL;
 }
 
 struct window_node *view_find_window_node(struct view *view, uint32_t window_id)
