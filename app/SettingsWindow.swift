@@ -12,8 +12,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     func show() {
         let window = window ?? makeWindow()
         self.window = window
-        NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        app_focus_window(UInt32(window.windowNumber))
         // NOTE: or the first field has focus, and a key that was meant for another window changes a setting.
         window.makeFirstResponder(nil)
     }

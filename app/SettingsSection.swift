@@ -12,7 +12,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .look:       localized("Appearance", "Внешний вид")
         case .motion:     localized("Animations", "Анимации")
         case .mouse:      localized("Focus and Mouse", "Фокус и мышь")
-        case .fullscreen: localized("Real Fullscreen", "Настоящий полный экран")
+        case .fullscreen: localized("Real Fullscreen", "Полный экран")
         case .advanced:   localized("Advanced", "Дополнительно")
         }
     }

@@ -2,6 +2,7 @@
 #define APP_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 //
 // NOTE: the menu in the menu bar and the settings window are written in Swift (app/), and run on the main thread of the
@@ -19,6 +20,9 @@ char *app_send_message(const char *arguments, int length);
 bool app_has_scripting_addition(void);
 
 const char *app_config_file(void);
+
+// NOTE: macOS does not let an application take focus unless it was clicked, which `yabai-plus --settings` is not.
+void app_focus_window(uint32_t window_id);
 
 // NOTE: the build that is installed now, which is not the one that runs if it was updated since. Has to be freed.
 char *app_newest_executable(void);

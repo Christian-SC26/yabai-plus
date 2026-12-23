@@ -9,6 +9,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let settingsWindow: SettingsWindow
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let menu = NSMenu()
+    private var visibility: NSKeyValueObservation?
 
     init(model: SettingsModel, settingsWindow: SettingsWindow) {
         self.model = model
@@ -16,9 +17,13 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         super.init()
 
         item.button?.image = NSImage(systemSymbolName: "rectangle.split.2x2", accessibilityDescription: "yabai+")
-        item.behavior = .terminationOnRemoval
+        item.behavior = .removalAllowed
         item.autosaveName = "yabai-plus"
-        item.isVisible = true
+        model.showsIcon = item.isVisible
+        model.showIcon = { [item] in item.isVisible = $0 }
+        visibility = item.observe(\.isVisible) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.updateVisibility() }
+        }
         menu.delegate = self
         item.menu = menu
         fill()
@@ -32,6 +37,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             await model.load(Self.gaps + Self.animations.keys)
             fill()
         }
+    }
+
+    private func updateVisibility() {
+        model.showsIcon = item.isVisible
     }
 
     private func fill() {

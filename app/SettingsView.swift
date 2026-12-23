@@ -2,24 +2,22 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var model: SettingsModel
-    @State private var section: SettingsSection? = .tiling
-    @State private var search = ""
 
     var body: some View {
         NavigationSplitView {
-            List(SettingsSection.allCases, selection: $section) { section in
+            List(SettingsSection.allCases, selection: $model.section) { section in
                 Label(section.title, systemImage: section.symbol).tag(section)
             }
+            // NOTE: not on the split view, where a click on the field gives focus to the first field of the form.
+            .searchable(text: $model.search, placement: .sidebar, prompt: Text(verbatim: localized("Search settings", "Поиск настроек")))
             .navigationSplitViewColumnWidth(min: 200, ideal: 230)
         } detail: {
-            if search.isEmpty {
-                SettingsForm(model: model, section: section ?? .tiling)
+            if model.search.isEmpty {
+                SettingsForm(model: model, section: model.section ?? model.lastSection)
             } else {
-                SearchResults(model: model, search: search)
+                SearchResults(model: model, search: model.search)
             }
         }
-        .searchable(text: $search, placement: .sidebar, prompt: Text(verbatim: localized("Search settings", "Поиск настроек")))
-        .onChange(of: section) { search = "" }
         .alert(localized("The setting was not changed", "Настройка не изменилась"), isPresented: $model.hasFailure) {
             Button("OK", role: .cancel) {}
         } message: {

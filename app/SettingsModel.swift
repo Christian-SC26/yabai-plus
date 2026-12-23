@@ -8,6 +8,35 @@ final class SettingsModel {
     private(set) var hasScriptingAddition = true
     var failure: String?
 
+    // NOTE: what the window shows. @State is a macro that comes with Xcode only, and this builds with the command line tools.
+    var section: SettingsSection? = .tiling {
+        didSet {
+            guard let section else { return }
+            lastSection = section
+            search = ""
+        }
+    }
+
+    // NOTE: no section is selected during a search, so that a click on any of them ends it.
+    var search = "" {
+        didSet {
+            if !search.isEmpty {
+                section = nil
+            } else if section == nil {
+                section = lastSection
+            }
+        }
+    }
+
+    private(set) var lastSection = SettingsSection.tiling
+    var asksToReset = false
+
+    /// Whether yabai+ is in the menu bar. macOS keeps it, as the icon can also be dragged out of there.
+    var showsIcon = true {
+        didSet { if showsIcon != oldValue { showIcon?(showsIcon) } }
+    }
+    @ObservationIgnored var showIcon: ((Bool) -> Void)?
+
     /// What the daemon uses now, by the key of the setting.
     private var values: [String: String] = [:]
 

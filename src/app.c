@@ -44,6 +44,15 @@ const char *app_config_file(void)
     return g_config_file;
 }
 
+void app_focus_window(uint32_t window_id)
+{
+    ProcessSerialNumber psn;
+    if (SLSGetConnectionPSN(g_connection, &psn) != kCGErrorSuccess) return;
+
+    _SLPSSetFrontProcessWithOptions(&psn, window_id, kCPSUserGenerated);
+    window_manager_make_key_window(&psn, window_id);
+}
+
 char *app_newest_executable(void)
 {
     char *newer = service_newer_executable();
