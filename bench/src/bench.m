@@ -895,7 +895,7 @@ int main(int argc, char **argv)
     tests_init_process();
     g_bench_null = fopen("/dev/null", "w");
 
-    printf("yabai micro benchmarks (%s) — %d of %d, %d samples × ~%.0fms\n\n", BENCH_GIT, selected_count, total, samples, sample_ms);
+    printf("yabai+ micro benchmarks (%s) — %d of %d, %d samples × ~%.0fms\n\n", BENCH_GIT, selected_count, total, samples, sample_ms);
     printf("%-30s %12s %12s %7s %12s %9s %11s %9s\n", "benchmark", "time/op", "p90/op", "cv", "cpu/op", "allocs/op", "bytes/op", "kept B/op");
 
     struct bench_result *results = calloc(selected_count ? selected_count : 1, sizeof(struct bench_result));

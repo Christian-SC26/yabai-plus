@@ -28,7 +28,7 @@ tsan: clean-build $(BINS)
 install: BUILD_FLAGS=-std=c11 -Wall -Wextra -DNDEBUG -O3 -fvisibility=hidden -mmacosx-version-min=27.0 -fno-objc-arc -arch arm64 -sectcreate __TEXT __info_plist $(INFO_PLIST)
 install: clean-build $(BINS) icon
 
-$(OSAX_SRC): $(OSAX_PATH)/loader.m $(OSAX_PATH)/payload.m $(OSAX_PATH)/arm64_payload.m $(OSAX_PATH)/rfs_payload.m $(OSAX_PATH)/animator.m $(OSAX_PATH)/spring.h $(OSAX_PATH)/common.h ./src/names.h
+$(OSAX_SRC): $(OSAX_PATH)/loader.m $(OSAX_PATH)/payload.m $(OSAX_PATH)/arm64_payload.m $(OSAX_PATH)/rfs_payload.m $(OSAX_PATH)/animator.m $(OSAX_PATH)/spring.h $(OSAX_PATH)/common.h ./src/names.h ./src/misc/hashtable.h
 	xcrun clang $(OSAX_PATH)/payload.m -shared -fPIC -O3 -mmacosx-version-min=27.0 -arch arm64e -o $(OSAX_PATH)/payload $(FRAMEWORK_PATH) -framework SkyLight -framework Foundation -framework QuartzCore -framework Carbon
 	xcrun clang $(OSAX_PATH)/loader.m -O3 -mmacosx-version-min=27.0 -arch arm64e -o $(OSAX_PATH)/loader -framework Cocoa
 	# Apple Silicon Macs that run the arm64e.x1 slice of Dock.app (e.g. M6 on macOS 27) map the shared cache
@@ -56,7 +56,7 @@ publish:
 	sed -i '' "60s/^VERSION=.*/VERSION=\"$(shell $(BUILD_PATH)/$(NAME) --version | cut -d "v" -f 2)\"/" $(SCRIPT_PATH)/install.sh
 	sed -i '' "61s/^EXPECTED_HASH=.*/EXPECTED_HASH=\"$(shell shasum -a 256 $(BUILD_PATH)/$(shell $(BUILD_PATH)/$(NAME) --version).tar.gz | cut -d " " -f 1)\"/" $(SCRIPT_PATH)/install.sh
 
-archive: man install sign icon
+archive: man install sign
 	rm -rf $(ARCH_PATH)
 	mkdir -p $(ARCH_PATH)
 	cp -r $(BUILD_PATH) $(ARCH_PATH)/
@@ -74,6 +74,8 @@ endif
 sign:
 	xattr -c $(BUILD_PATH)/$(NAME)
 	codesign -fs "$(SIGN_IDENTITY)" --options runtime --timestamp $(BUILD_PATH)/$(NAME)
+	# NOTE: signing needs a file without extended attributes, and the icon is one.
+	$(MAKE) icon
 
 clean-build:
 	rm -rf $(BUILD_PATH)

@@ -54,8 +54,8 @@ def main():
 
     old = {r["name"]: r for r in base["results"]}
     metrics = METRICS[kind]
-    print("base %s (%s)  →  new %s (%s)\n" % (args.base, base["meta"].get("git", base["meta"].get("yabai", "?")),
-                                              args.new, new["meta"].get("git", new["meta"].get("yabai", "?"))))
+    print("base %s (%s)  →  new %s (%s)\n" % (args.base, base["meta"].get("git", base["meta"].get("yabai-plus", "?")),
+                                              args.new, new["meta"].get("git", new["meta"].get("yabai-plus", "?"))))
     header = "%-30s" % "benchmark" + "".join(" %24s" % label for _, label, _ in metrics)
     print(header)
 

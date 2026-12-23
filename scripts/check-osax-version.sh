@@ -14,12 +14,13 @@ cd "$ROOT_DIR"
 
 BASE="${1:-$(git describe --tags --abbrev=0 HEAD)}"
 VERSION_FILE="src/osax/common.h"
+SOURCES=(src/osax src/names.h src/misc/hashtable.h)
 
 osax_version() {
     sed -n 's/^#define OSAX_VERSION[[:space:]]*"\(.*\)"/\1/p'
 }
 
-if git diff --quiet "$BASE" -- src/osax; then
+if git diff --quiet "$BASE" -- "${SOURCES[@]}"; then
     echo "osax: no changes since $BASE"
     exit 0
 fi
@@ -30,7 +31,7 @@ CURRENT_VERSION=$(osax_version < "$VERSION_FILE")
 if [ "$BASE_VERSION" = "$CURRENT_VERSION" ]; then
     echo "error: src/osax changed since $BASE, but OSAX_VERSION is still $CURRENT_VERSION." >&2
     echo "       Bump OSAX_VERSION in $VERSION_FILE, or users keep the old payload installed." >&2
-    git diff --stat "$BASE" -- src/osax >&2
+    git diff --stat "$BASE" -- "${SOURCES[@]}" >&2
     exit 1
 fi
 

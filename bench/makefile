@@ -2,7 +2,7 @@
 
 # NOTE: the micro benchmarks are built the way the daemon is installed (-O3,
 # NDEBUG) on top of the test suite's fakes.
-FRAMEWORKS = -F/System/Library/PrivateFrameworks -framework Carbon -framework Cocoa -framework CoreServices -framework CoreVideo -framework SkyLight
+FRAMEWORKS = -F/System/Library/PrivateFrameworks -framework Carbon -framework Cocoa -framework SkyLight -framework Security
 GIT        = $(shell git rev-parse --short HEAD 2>/dev/null)$(shell git diff --quiet HEAD -- ../src 2>/dev/null || echo +dirty)
 OUT        = ./results
 STAMP      = $(shell date +%Y%m%d-%H%M%S)

@@ -3,9 +3,9 @@ name: Check scripting-addition version
 on:
   push:
     branches: [master]
-    paths: ['src/osax/**']
+    paths: ['src/osax/**', 'src/names.h', 'src/misc/hashtable.h']
   pull_request:
-    paths: ['src/osax/**']
+    paths: ['src/osax/**', 'src/names.h', 'src/misc/hashtable.h']
 
 jobs:
   check-osax-version:
@@ -16,4 +16,8 @@ jobs:
           fetch-depth: 0
 
       - name: OSAX_VERSION must change with the payload
-        run: scripts/check-osax-version.sh
+        run: |
+          # NOTE: what was there before the push. A new branch has nothing before it, and is compared with the last tag.
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          git cat-file -e "$base^{commit}" 2>/dev/null || base=""
+          scripts/check-osax-version.sh $base

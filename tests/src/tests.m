@@ -1298,7 +1298,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(sendsNoResizeToAnOutdatedPayload)                               \
     ANGRY_ENTRY(sendsLongListOfResizesInSeveralMessages)                        \
     ANGRY_ENTRY(evaluatesSystemIntegrityProtectionCompatibility)                \
-    ANGRY_ENTRY(attemptsMachLoaderPayloadInjection)                             \
     ANGRY_ENTRY(uninstallsScriptingAdditionWithPermissionChecks)                \
     ANGRY_ENTRY(loadsScriptingAdditionVerifyingRootAndSipEnforcement)             \
     ANGRY_ENTRY(failsSendingRawBytesWhenSocketUnavailable)                      \

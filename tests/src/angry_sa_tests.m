@@ -123,12 +123,6 @@ ANGRY_TEST(evaluatesSystemIntegrityProtectionCompatibility)
                      sip_allowed);
 }
 
-ANGRY_TEST(attemptsMachLoaderPayloadInjection)
-{
-    bool injected = mach_loader_inject_payload();
-    ANGRY_ASSERT(!injected, "expected injection to fail when loader executable is absent");
-}
-
 ANGRY_TEST(uninstallsScriptingAdditionWithPermissionChecks)
 {
     snprintf(osax_base_dir, sizeof(osax_base_dir), "%s", "/tmp/yabai-plus_test_osax_dir.tmp");

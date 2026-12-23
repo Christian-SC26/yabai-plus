@@ -8,7 +8,7 @@
 #         Fallback: /usr/local/bin
 #
 # ARG2:   Directory in which to store the yabai-plus man-page; must be an absolutepath.
-#         Fallback: /usr/local/man/man1
+#         Fallback: /usr/local/share/man/man1
 #
 # Author: Åsmund Vikane
 #   Date: 2024-02-13
@@ -101,8 +101,10 @@ if [ "$FILE_HASH" = "$EXPECTED_HASH" ]; then
     echo "For real fullscreen (window --toggle real-fullscreen), also add:"
     echo "  $(whoami) ALL=(root) NOPASSWD: ${BIN_DIR}/yabai-plus --load-rfs *"
     echo ""
-    echo "README: https://github.com/asmvik/yabai/wiki/Installing-yabai-(latest-release)#configure-scripting-addition"
+    echo "README: https://github.com/${AUTHOR}/${NAME}#readme"
+    RESULT=0
 else
+    RESULT=1
     echo "Hash does not match the expected value.. abort."
     echo "Expected hash: $EXPECTED_HASH"
     echo "  Actual hash: $FILE_HASH"
@@ -110,3 +112,4 @@ fi
 
 popd
 rm -rf $TMP_DIR
+exit $RESULT

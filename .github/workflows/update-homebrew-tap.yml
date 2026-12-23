@@ -6,9 +6,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to update formula for (e.g. v7.1.35)'
+        description: 'Release tag to update formula for'
         required: true
-        default: 'v7.1.35'
 
 jobs:
   update-formula:

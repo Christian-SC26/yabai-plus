@@ -312,15 +312,15 @@ def scenario_read(bench):
 
 
 def scenario_cli(bench):
-    yabai-plus = shutil.which("yabai-plus")
-    if not yabai-plus:
+    binary = shutil.which("yabai-plus")
+    if not binary:
         print("\n-- cli: skipped, no yabai-plus binary on PATH")
         return
-    print("\n-- cli: `yabai-plus -m` including process spawn (%s)" % yabai-plus)
+    print("\n-- cli: `yabai-plus -m` including process spawn (%s)" % binary)
 
     def run(*args):
         def f():
-            p = subprocess.run([yabai-plus, "-m", *args], capture_output=True)
+            p = subprocess.run([binary, "-m", *args], capture_output=True)
             return p.returncode == 0, p.stderr.decode(errors="replace").strip()
         return f
 
