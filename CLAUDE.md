@@ -76,6 +76,8 @@ Known gaps:
   with an empty global clip shape in the meantime, which the window server takes back by itself when the Dock dies.
 - `SLSHWCaptureWindowList` gives an empty picture of a window with system alpha 0, and without bit 15 only the part that is on
   the display. Drawn into the whole frame, that part is stretched.
+- `SLSGetWindowOpacity` calls every window opaque, so a few pixels of the picture tell (`image_opacity`). A browser has its
+  new size 50 to 100 ms before it draws the page for it, and the new part has one color until then (`image_has_empty_part`).
 - Windows of the Dock are above all others of their level. A picture covers more than its window did, hence `window_cover`.
   Pictures fade out from the lowest to the highest, or the next picture shows through instead of the window.
 - Applications bring back a window that is off the display, or whose title bar is below it. 1 pt at a side edge is enough for

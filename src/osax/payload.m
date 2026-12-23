@@ -717,8 +717,9 @@ static void do_window_list_slide(char *message, char *end)
         unpack(slide);
         if (!slide.wid) continue;
 
-        // NOTE: a window that jumps to where its picture is going to gets there out of sight.
-        if (!slide.is_jump || !resizing_window_goes_to(slide.wid, slide.end_x, slide.end_y)) resizing_window_stop(transaction, slide.wid);
+        // NOTE: a window whose picture is going there already gets there at once, out of sight.
+        if (resizing_window_goes_to(slide.wid, slide.end_x, slide.end_y)) slide.is_jump = true;
+        else resizing_window_stop(transaction, slide.wid);
         moving_window_start(transaction, &slide);
     }
 

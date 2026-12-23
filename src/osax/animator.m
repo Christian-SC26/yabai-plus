@@ -467,9 +467,9 @@ static void moving_window_start(CFTypeRef transaction, struct window_slide *slid
 // NOTE: windows that get another frame (struct window_resize). The daemon asks the application for the new frame at
 // once. The window is hidden meanwhile, and a picture of it goes to the new frame in its place. Nothing in a picture is
 // ever scaled, its frame only shows more or less of it (picture_place). As soon as the application is done, a picture of
-// what the window looks like now comes in below the first one, which gives way to it on the way. At the end the window
-// takes the place of its pictures: it fades in below them, and then they fade out. One of them can not be seen through at
-// any time. A window that ends up with another size than the one it was asked for, such as a terminal that only shows
+// what the window looks like now comes in below the first one, which fades out on the way. At the end the window takes the
+// place of its pictures in the same way. Both together can be seen through as much as one of them at any time
+// (alpha_below). A window that ends up with another size than the one it was asked for, such as a terminal that only shows
 // whole lines, gets pictures that go to the frame it really has.
 //
 // The windows of the Dock are above all others of their level, whatever they are asked for. So the pictures are only in
@@ -484,10 +484,14 @@ static void moving_window_start(CFTypeRef transaction, struct window_slide *slid
 #define RESIZING_WINDOW_MAX    256
 #define WINDOW_COVER_MAX       16
 #define RESIZING_WINDOW_STABLE 0.1  // seconds without a change, after which the application is done
+#define RESIZING_WINDOW_SETTLE 0.025 // seconds without a change, after which a picture of a window with another size is worth it
 #define RESIZING_WINDOW_WAIT   0.25 // seconds after the end to wait for an application that did not do anything
-#define RESIZING_WINDOW_FADE   0.3  // of the duration, at its end, in which the window takes the place of its pictures
-#define RESIZING_WINDOW_BLEND  0.4  // of the duration, in which a picture gives way to the next one
+#define RESIZING_WINDOW_FADE   0.15 // of the duration, at its end, in which the window takes the place of its pictures
+#define RESIZING_WINDOW_BLEND  0.15 // of the duration, in which a picture gives way to the next one
+#define RESIZING_WINDOW_ADJUST 0.3  // of the duration, in which the pictures turn to the frame that the window really has
 #define WINDOW_PICTURE_MAX     4
+#define RESIZING_WINDOW_RETRY  0.016 // seconds, after which to look again at a window that has not drawn its new part yet
+#define PICTURE_COLORS         8
 #define PICTURE_CORNER         32.0f // points, enough for every corner that a window can have
 #define PICTURE_EDGE           2.0f  // points that stay at the right and at the bottom edge between the corners
 #define PICTURE_LINES          7
@@ -497,6 +501,8 @@ struct picture
 {
     uint32_t wid;
     CGRect frame;
+    double opacity;
+    uint32_t right[PICTURE_COLORS], bottom[PICTURE_COLORS]; // colors along these edges
     double time; // since when it is shown
     struct { float deviation, density; int x, y, flags; double shown; } shadow;
 };
@@ -516,9 +522,10 @@ struct resizing_window
     double duration;
     double start;
     double done_time;
-    bool has_result; // the latest picture shows what the application did
+    CGSize result_size; // of the window, when its latest picture was asked for
+    bool has_result;    // the latest picture shows what the application did
     double fade_start;
-    double fade; // from 0 to 1, the window fades in during the first half and the pictures fade out during the second
+    double fade; // from 0 to 1, the pictures fade out above the window
     double held; // of the fade, waiting for the pictures below
     int order;   // from the highest to the lowest picture
 };
@@ -586,7 +593,57 @@ static void picture_order_in(uint32_t picture_wid, uint32_t wid)
     CFRelease(spaces);
 }
 
-static struct picture picture_create(uint32_t wid)
+static uint32_t image_color(CGImageRef image, double x, double y)
+{
+    static CGColorSpaceRef color_space;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ color_space = CGColorSpaceCreateDeviceRGB(); });
+
+    uint32_t result = 0;
+    CGImageRef part = CGImageCreateWithImageInRect(image, CGRectMake(floor(x * CGImageGetWidth(image)), floor(y * CGImageGetHeight(image)), 1, 1));
+    CGContextRef context = CGBitmapContextCreate(&result, 1, 1, 8, sizeof(result), color_space, (CGBitmapInfo) kCGImageAlphaPremultipliedLast);
+    if (part && context) CGContextDrawImage(context, CGRectMake(0, 0, 1, 1), part);
+    if (context) CGContextRelease(context);
+    if (part) CGImageRelease(part);
+    return result;
+}
+
+// NOTE: the window server calls every window opaque, so look at some points of the image.
+static double image_opacity(CGImageRef image)
+{
+    static const double points[][2] = { { 0.5, 0.5 }, { 0.25, 0.25 }, { 0.75, 0.25 }, { 0.25, 0.75 }, { 0.75, 0.75 } };
+    uint32_t alpha = 0xff;
+    for (int i = 0; i < 5; ++i) alpha = MIN(alpha, image_color(image, points[i][0], points[i][1]) >> 24);
+    return alpha / 255.0;
+}
+
+// NOTE: away from the title bar and the corners. The position is the one across the line, from 0 to 1.
+static void image_colors(CGImageRef image, bool is_column, double position, uint32_t *colors)
+{
+    for (int i = 0; i < PICTURE_COLORS; ++i) {
+        double along = 0.15 + 0.7 * i / (PICTURE_COLORS - 1);
+        colors[i] = is_column ? image_color(image, position, along) : image_color(image, along, position);
+    }
+}
+
+//
+// NOTE: a browser has its new size some time before it draws the page for it. Until then, all of its new part has a color
+// that has nothing to do with the page, which would flash up.
+//
+static bool image_has_empty_part(CGImageRef image, bool is_column, double size, double last_size, uint32_t *last_colors)
+{
+    if (size - last_size < 2.0 * PICTURE_EDGE) return false;
+
+    uint32_t colors[PICTURE_COLORS];
+    image_colors(image, is_column, 0.5 * (last_size + size) / size, colors);
+    for (int i = 1; i < PICTURE_COLORS; ++i) {
+        if (colors[i] != colors[0]) return false;
+    }
+    return memcmp(colors, last_colors, sizeof(colors)) != 0;
+}
+
+// NOTE: with the last picture of the window, there is none as long as the window has an empty part.
+static struct picture picture_create(uint32_t wid, struct picture *last)
 {
     struct picture result = {};
     int cid = SLSMainConnectionID();
@@ -596,7 +653,14 @@ static struct picture picture_create(uint32_t wid)
     CFArrayRef images = SLSHWCaptureWindowList(cid, &wid, 1, (1 << 15) | (1 << 11) | (1 << 8));
     if (!images) return result;
 
-    if (CFArrayGetCount(images)) {
+    CGImageRef image = CFArrayGetCount(images) ? (CGImageRef) CFArrayGetValueAtIndex(images, 0) : NULL;
+    if (image && last) {
+        CGSize size = result.frame.size;
+        if (image_has_empty_part(image, true,  size.width,  last->frame.size.width,  last->right) ||
+            image_has_empty_part(image, false, size.height, last->frame.size.height, last->bottom)) image = NULL;
+    }
+
+    if (image) {
         CFTypeRef region;
         CGSNewRegionWithRect(&result.frame, &region);
         CFTypeRef empty_region = CGRegionCreateEmptyRegion();
@@ -623,8 +687,10 @@ static struct picture picture_create(uint32_t wid)
             // NOTE: the opacity of the window is part of the image. In the same color space it is just copied, which takes
             // a fourth of the time.
             //
-            CGImageRef image = (CGImageRef) CFArrayGetValueAtIndex(images, 0);
             CGRect rect = { CGPointZero, result.frame.size };
+            result.opacity = image_opacity(image);
+            image_colors(image, true,  1.0 - PICTURE_EDGE / result.frame.size.width,  result.right);
+            image_colors(image, false, 1.0 - PICTURE_EDGE / result.frame.size.height, result.bottom);
             SLSSetWindowColorSpace(cid, result.wid, CGImageGetColorSpace(image));
             CGContextRef context = SLWindowContextCreate(cid, result.wid, NULL);
             CGContextSetBlendMode(context, kCGBlendModeCopy);
@@ -885,6 +951,17 @@ static bool resizing_window_is_done(struct resizing_window *window, double time)
     return time - window->start >= window->duration + RESIZING_WINDOW_WAIT;
 }
 
+//
+// NOTE: the alpha of something with this opacity, so that it and the same thing above it with the other alpha let through
+// as much as one alone: (1 - opacity * below) * (1 - opacity * above) = 1 - opacity. What is opaque is there at once.
+//
+static double alpha_below(double opacity, double above)
+{
+    if (opacity >= 1.0)  return 1.0;
+    if (opacity <= 0.01) return 1.0 - above;
+    return (1.0 - (1.0 - opacity) / (1.0 - opacity * above)) / opacity;
+}
+
 static void resizing_window_add_result(uint32_t wid, uint32_t request, struct picture picture)
 {
     pthread_mutex_lock(&animator.lock);
@@ -902,7 +979,7 @@ static void resizing_window_add_result(uint32_t wid, uint32_t request, struct pi
         CFTypeRef transaction = SLSTransactionCreate(SLSMainConnectionID());
         if (window->picture_count == WINDOW_PICTURE_MAX) resizing_window_drop_pictures(transaction, window, 1);
         picture.time = CACurrentMediaTime();
-        picture_place(transaction, &picture, window->frame, 0.0);
+        picture_place(transaction, &picture, window->frame, alpha_below(picture.opacity, 1.0));
         SLSTransactionOrderWindowGroup(transaction, picture.wid, -1, window->pictures[window->picture_count - 1].wid);
         window->pictures[window->picture_count++] = picture;
         SLSTransactionCommit(transaction, 1);
@@ -912,24 +989,61 @@ static void resizing_window_add_result(uint32_t wid, uint32_t request, struct pi
     pthread_mutex_unlock(&animator.lock);
 }
 
-// NOTE: taking the picture must not hold up what is moving. An answer to anything but the last request is thrown away.
+//
+// NOTE: at the deadline, the window takes the place of the picture there is.
+//
+static void resizing_window_take_result(uint32_t wid, uint32_t request, struct picture last, double deadline)
+{
+    @autoreleasepool {
+        struct picture picture = picture_create(wid, &last);
+        if (picture.wid || CACurrentMediaTime() + RESIZING_WINDOW_RETRY >= deadline) {
+            resizing_window_add_result(wid, request, picture);
+            return;
+        }
+    }
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, RESIZING_WINDOW_RETRY * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
+        resizing_window_take_result(wid, request, last, deadline);
+    });
+}
+
+//
+// NOTE: taking the picture must not hold up what is moving. An answer to anything but the last request is thrown away. A
+// window that still has, or has again, the size of its latest picture looks like it already.
+//
 static void resizing_window_request_result(struct resizing_window *window)
 {
+    window->result_size = window->bounds.size;
+    if (CGSizeEqualToSize(window->pictures[window->picture_count - 1].frame.size, window->result_size)) {
+        window->request    = 0;
+        window->has_result = true;
+        return;
+    }
+
     uint32_t wid     = window->wid;
     uint32_t request = ++resizing_window_request;
 
     window->request    = request;
     window->has_result = false;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
-        @autoreleasepool { resizing_window_add_result(wid, request, picture_create(wid)); }
-    });
+
+    struct picture last = window->pictures[window->picture_count - 1];
+    double deadline = window->start + window->duration * (1.0 - RESIZING_WINDOW_FADE);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{ resizing_window_take_result(wid, request, last, deadline); });
 }
 
-// NOTE: from 0 to 1, the picture fades in during the first half and the one above it fades out during the second.
+// NOTE: from 0 to 1, the picture above it fades out.
 static double resizing_window_blend(struct resizing_window *window, int index, double time)
 {
     if (index >= window->picture_count) return 0.0;
     return fmax(fmin((time - window->pictures[index].time) / (window->duration * RESIZING_WINDOW_BLEND), 1.0), 0.0);
+}
+
+// NOTE: the size is enough for a picture, the application often gets to the position later.
+static bool resizing_window_has_result_size(struct resizing_window *window, double time)
+{
+    if (window->done_time) return true;
+    if (window->is_changed && time - window->change_time >= RESIZING_WINDOW_SETTLE) return true;
+    return fabs(window->bounds.size.width - window->to.size.width) < 1.0 && fabs(window->bounds.size.height - window->to.size.height) < 1.0;
 }
 
 static void resizing_window_tick(CFTypeRef transaction, double time)
@@ -948,7 +1062,6 @@ static void resizing_window_tick(CFTypeRef transaction, double time)
             continue;
         }
 
-        bool has_other_size = !CGSizeEqualToSize(bounds.size, window->bounds.size);
         if (!CGRectEqualToRect(bounds, window->bounds)) {
             window->bounds      = bounds;
             window->is_changed  = true;
@@ -961,23 +1074,19 @@ static void resizing_window_tick(CFTypeRef transaction, double time)
         spring_advance(&window->w, t, window->duration);
         spring_advance(&window->h, t, window->duration);
 
-        if (!window->done_time) {
-            if (resizing_window_is_done(window, time)) {
-                window->done_time = time;
-                resizing_window_request_result(window);
-            }
-        } else if (has_other_size && !window->fade_start) {
+        if (!window->done_time && resizing_window_is_done(window, time)) window->done_time = time;
+        if (!window->fade_start && !CGSizeEqualToSize(bounds.size, window->result_size) && resizing_window_has_result_size(window, time)) {
             resizing_window_request_result(window);
         }
 
-        bool is_result_shown = window->has_result && resizing_window_blend(window, window->picture_count - 1, time) >= 0.5;
+        bool is_result_shown = window->done_time && window->has_result && resizing_window_blend(window, window->picture_count - 1, time) >= 1.0;
         if (!window->fade_start && t >= window->duration * (1.0 - RESIZING_WINDOW_FADE) && is_result_shown) {
             window->fade_start = time;
             window_set_hidden(transaction, window->wid, false);
         }
 
         double progress = window->fade_start ? (time - window->fade_start) / (window->duration * RESIZING_WINDOW_FADE) : 0.0;
-        if (progress - window->held > 0.5 && resizing_window_is_above_picture(window)) window->held = progress - 0.5;
+        if (resizing_window_is_above_picture(window)) window->held = progress - window->fade;
 
         window->fade = fmin(progress - window->held, 1.0);
         if (window->fade >= 1.0 && t >= window->duration) {
@@ -985,18 +1094,20 @@ static void resizing_window_tick(CFTypeRef transaction, double time)
             continue;
         }
 
-        double settled = window->done_time ? fmin((time - window->done_time) / (window->duration * RESIZING_WINDOW_BLEND), 1.0) : 0.0;
+        double settled = window->done_time ? fmin((time - window->done_time) / (window->duration * RESIZING_WINDOW_ADJUST), 1.0) : 0.0;
         settled = settled * settled * (3.0 - 2.0 * settled);
         window->frame = CGRectMake(window->x.x + settled * (bounds.origin.x    - window->to.origin.x),
                                    window->y.x + settled * (bounds.origin.y    - window->to.origin.y),
                                    window->w.x + settled * (bounds.size.width  - window->to.size.width),
                                    window->h.x + settled * (bounds.size.height - window->to.size.height));
-        if (window->fade_start) SLSTransactionSetWindowSystemAlpha(transaction, window->wid, fmin(2.0 * window->fade, 1.0));
-
         while (resizing_window_blend(window, 1, time) >= 1.0) resizing_window_drop_pictures(transaction, window, 1);
+
+        double opacity = window->pictures[window->picture_count - 1].opacity;
+        if (window->fade_start) SLSTransactionSetWindowSystemAlpha(transaction, window->wid, alpha_below(opacity, 1.0 - window->fade));
         for (int j = 0; j < window->picture_count; ++j) {
-            double alpha = fmin(2.0 * resizing_window_blend(window, j, time), 1.0) * fmin(2.0 - 2.0 * resizing_window_blend(window, j + 1, time), 1.0);
-            picture_place(transaction, &window->pictures[j], window->frame, alpha * fmin(2.0 - 2.0 * window->fade, 1.0));
+            struct picture *picture = &window->pictures[j];
+            double alpha = alpha_below(picture->opacity, 1.0 - resizing_window_blend(window, j, time)) * (1.0 - resizing_window_blend(window, j + 1, time));
+            picture_place(transaction, picture, window->frame, alpha * (1.0 - window->fade));
         }
     }
 
@@ -1006,9 +1117,11 @@ static void resizing_window_tick(CFTypeRef transaction, double time)
     for (int i = 0; i < resizing_window_count; ++i) {
         struct resizing_window *window = &resizing_windows[i];
         for (int j = 0; j < window->picture_count - 1; ++j) {
-            picture_set_shadow(&window->pictures[j], 1.0 - fmin(2.0 * resizing_window_blend(window, j + 1, time), 1.0));
+            picture_set_shadow(&window->pictures[j], 1.0 - alpha_below(window->pictures[j + 1].opacity, 1.0 - resizing_window_blend(window, j + 1, time)));
         }
-        if (window->fade_start) picture_set_shadow(&window->pictures[window->picture_count - 1], resizing_window_is_above_picture(window) ? 1.0 : 1.0 - fmin(2.0 * window->fade, 1.0));
+
+        struct picture *last = &window->pictures[window->picture_count - 1];
+        if (window->fade_start) picture_set_shadow(last, resizing_window_is_above_picture(window) ? 1.0 : 1.0 - alpha_below(last->opacity, 1.0 - window->fade));
     }
 }
 
@@ -1033,7 +1146,7 @@ static bool resizing_window_needs_picture(struct window_resize *resize)
 
     // NOTE: the picture of a window that already gave way to the window does not look like it anymore.
     int index = resizing_window_find(resize->wid);
-    if (index != -1) return resizing_windows[index].fade > 0.75 && !frame_equals(resizing_windows[index].to, to);
+    if (index != -1) return resizing_windows[index].fade > 0.5 && !frame_equals(resizing_windows[index].to, to);
 
     CGRect bounds;
     uint8_t is_ordered_in = 0;
@@ -1086,6 +1199,7 @@ static void resizing_window_start(CFTypeRef transaction, struct window_resize *r
     window->start       = 0;
     window->request     = 0;
     window->done_time   = 0;
+    window->result_size = CGSizeZero;
     window->has_result  = false;
     window->fade_start  = 0;
     window->fade        = 0;
@@ -1137,7 +1251,7 @@ static void resizing_window_list_start(struct window_resize *list, int count, do
     uint32_t *wid = wids;
     struct picture *result = pictures;
     dispatch_apply(count + cover_count, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^(size_t i) {
-        @autoreleasepool { if (wid[i]) result[i] = picture_create(wid[i]); }
+        @autoreleasepool { if (wid[i]) result[i] = picture_create(wid[i], NULL); }
     });
 
     pthread_mutex_lock(&animator.lock);
