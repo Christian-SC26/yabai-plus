@@ -84,25 +84,31 @@ void workspace_application_unobserve(void *ws_context, struct process *process)
     }
 }
 
+//
+// NOTE: the object that is observed can keep the values from the start of the launch for good, without a notification about
+// the change. A new one has what is true now.
+//
+
 bool workspace_application_is_observable(struct process *process)
 {
-    NSRunningApplication *application = __atomic_load_n(&process->ns_application, __ATOMIC_RELAXED);
-    if (application) {
-        process->policy = [application activationPolicy];
-        return process->policy == NSApplicationActivationPolicyRegular;
-    } else {
+    if (!__atomic_load_n(&process->ns_application, __ATOMIC_RELAXED)) {
         process->policy = NSApplicationActivationPolicyProhibited;
         return false;
+    }
+
+    @autoreleasepool {
+        NSRunningApplication *application = [NSRunningApplication runningApplicationWithProcessIdentifier:process->pid];
+        process->policy = application ? [application activationPolicy] : NSApplicationActivationPolicyProhibited;
+        return process->policy == NSApplicationActivationPolicyRegular;
     }
 }
 
 bool workspace_application_is_finished_launching(struct process *process)
 {
-    NSRunningApplication *application = __atomic_load_n(&process->ns_application, __ATOMIC_RELAXED);
-    if (application) {
-        return [application isFinishedLaunching] == YES;
-    } else {
-        return false;
+    if (!__atomic_load_n(&process->ns_application, __ATOMIC_RELAXED)) return false;
+
+    @autoreleasepool {
+        return [[NSRunningApplication runningApplicationWithProcessIdentifier:process->pid] isFinishedLaunching] == YES;
     }
 }
 

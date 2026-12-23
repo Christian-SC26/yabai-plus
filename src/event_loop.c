@@ -145,6 +145,30 @@ static void window_did_receive_focus(struct window_manager *wm, struct mouse_sta
 #pragma clang diagnostic ignored "-Wunused-parameter"
 static EVENT_HANDLER(APPLICATION_FRONT_SWITCHED);
 
+//
+// NOTE: macOS does not always tell that an application is done launching, or that it has an icon in the Dock from now on. Its
+// windows would never be found then, so it is asked a few times, for about 6 seconds. An application that is known already
+// ignores the event.
+//
+
+#define LAUNCH_CHECK_COUNT 6
+static void application_check_launch(struct process *process, int attempt)
+{
+    if (attempt == LAUNCH_CHECK_COUNT) return;
+
+    __block ProcessSerialNumber psn = process->psn;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (100ull << attempt) * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        struct process *_process = process_manager_find_process(&g_process_manager, &psn);
+        if (!_process) return;
+
+        if (workspace_application_is_finished_launching(_process) && workspace_application_is_observable(_process)) {
+            event_loop_post(&g_event_loop, APPLICATION_LAUNCHED, _process, 0);
+        } else {
+            application_check_launch(_process, attempt + 1);
+        }
+    });
+}
+
 static EVENT_HANDLER(APPLICATION_LAUNCHED)
 {
     struct process *process = context;
@@ -188,7 +212,10 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
                     [application removeObserver:g_workspace_context forKeyPath:@"finishedLaunching" context:process];
                 }
             } @catch (NSException * __unused exception) {}
-        } else { return; }
+        } else {
+            application_check_launch(process, 0);
+            return;
+        }
     }
 
     if (!workspace_application_is_observable(process)) {
@@ -207,7 +234,10 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
                     [application removeObserver:g_workspace_context forKeyPath:@"activationPolicy" context:process];
                 }
             } @catch (NSException * __unused exception) {}
-        } else { return; }
+        } else {
+            application_check_launch(process, 0);
+            return;
+        }
     }
 
     //

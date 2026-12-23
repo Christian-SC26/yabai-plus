@@ -11,6 +11,7 @@ unsigned int __src_osax_rfs_payload_len;
 // NOTE: the Swift part is not linked here.
 void app_show_wrong_folder(void) { }
 void app_show_start_failure(void) { }
+void app_example(void) { }
 #include <dlfcn.h>
 #include <poll.h>
 
@@ -1280,6 +1281,7 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(observesActivationPolicyOfApplication)                          \
     ANGRY_ENTRY(treatsProcessWithoutApplicationAsUnobservable)                  \
     ANGRY_ENTRY(evaluatesApplicationFinishedLaunchingState)                     \
+    ANGRY_ENTRY(looksAtApplicationAsItIsNow)                     \
     ANGRY_ENTRY(reportsNoNotchForUnknownDisplay)                                \
     ANGRY_ENTRY(processesActivationPolicyChangeObservation)                     \
     ANGRY_ENTRY(processesFinishedLaunchingChangeObservation)                    \

@@ -122,3 +122,13 @@ ANGRY_TEST(postsApplicationVisibleEventCarryingPid)
                      e->type == APPLICATION_VISIBLE,
                      (pid_t)(intptr_t)e->context == getpid());
 }
+
+ANGRY_TEST(looksAtApplicationAsItIsNow)
+{
+    struct process proc = { .pid = 99995, .ns_application = [NSRunningApplication currentApplication] };
+    bool finished = workspace_application_is_finished_launching(&proc);
+    proc.pid = workspace_get_dock_pid();
+    ANGRY_ASSERT_ALL("expected the state of the process and not the one of the object that is observed",
+                     !finished,
+                     workspace_application_is_finished_launching(&proc));
+}
