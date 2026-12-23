@@ -1,7 +1,7 @@
 # yabai+
 
-Tiling window manager for macOS 27+ on Apple Silicon. Split off the fork `/Users/main/yabai` (`Christian-SC26/yabai`) on
-2026-12-22 and a project of its own since. Public repo `Christian-SC26/yabai-plus`, branch `master`.
+Tiling window manager for macOS 27+ on Apple Silicon. Public repo `Christian-SC26/yabai-plus`, branch `master`. The name is a
+working title.
 
 Keep the sections "Where this is going" and "State" up to date when something in them changes.
 
@@ -9,21 +9,23 @@ Keep the sections "Where this is going" and "State" up to date when something in
 
 Decided:
 - Only the current system: macOS 27+, arm64. Code for anything older goes.
-- Can be installed beside yabai: own names for the command, config, service, sockets, logs and scripting addition.
-- Commands and config format stay those of yabai.
+- Has its own names for the command, config, service, sockets, logs and scripting addition.
+- The syntax of the commands and of `yabairc` stays as it is.
 - All animations are one system: one animator thread in the Dock (`src/osax/animator.m`), one spring (`src/osax/spring.h`),
   real windows wherever possible, no Screen Recording access.
 - One application, one process: `yabai+.app`. The menu bar icon and the settings window (`app/`, Swift) are linked into its
   binary `yabai+` and run on the main thread. Beside it is `yabai-plus` (`src/client.c`), the command: it sends messages, and
   hands everything else to `yabai+`. It must not link any framework, or each key binding waits for it.
 - The app never writes to `yabairc`. Its changes go to `settings` beside it, which is applied after it.
-- The fork stays for bug fixes. A bug that exists in both is fixed in both.
 
 Next, proposed but not started or confirmed:
 - Rules for applications as a table in the settings window.
-- First release 8.0.0: the version number (`src/yabai.c` still says 7.13.0) and a first run of `scripts/release.sh`, which has
-  not been tried since it notarizes the application. The workflow writes `Casks/yabai-plus.rb` in the Homebrew tap, also untried.
-- An icon of its own: it still has the one of yabai.
+- First release 1.0: the version number (`src/yabai.c` still says 7.13.0) and a first run of `scripts/release.sh`, which has
+  not been tried since it notarizes the application. The workflow writes the cask in the Homebrew tap, also untried, and needs
+  the secret `HOMEBREW_TAP_DEPLOY_KEY`, which is not there yet.
+- A new name and icon. The user will choose both. Then everything is renamed at once, from `src/names.h` on.
+- A first start without `yabairc` that arranges windows (the layout is `float` until something sets another), and key bindings
+  of its own.
 
 Tags, releases and pull requests only when the user asks for them.
 
@@ -32,7 +34,7 @@ Tags, releases and pull requests only when the user asks for them.
 Done: cleanup, renaming, slides of `scroll` and `accordion`, space slide and fade, `window_animation_duration`, windows
 that change their size in `scroll` and `accordion` (all animated in the Dock), remembered places of windows, and columns
 of `scroll` that are an accordion (`window --toggle column-accordion`), the menu and the settings window, and `yabai+.app`
-with a window for the first start. Fixes of the fork are merged up to its v7.14.0. The whole code was searched for bugs
+with a window for the first start. The whole code was searched for bugs
 and dead code. `CHANGELOG.md`, Unreleased, has the details.
 
 Known gaps:
@@ -40,12 +42,7 @@ Known gaps:
   (`can_show_resizes` in `view_flush_linear`). Animations have not been tried on two displays.
 - After a restart, windows go back to their places (`struct window_place` and the trees of `bsp`, `places.json`), but a stack
   within the row of `scroll` does not, and a window that was made to float by hand is tiled again.
-- The fork still moves windows while `yabairc` runs, and leaves floating ones where their tile was. The fix here
-  (`is_waiting_for_config`) relies on the app, which tells when `yabairc` is done.
-- Windows of programs without a bundle are missed at times when they start (a race with their activation policy, also in the fork).
-- In the fork, a window that grows in `scroll` still jumps over others first. The fix needs the animator of yabai+.
-- The fixes of the audit that the fork needs too are on its local branch `fixes-from-yabai-plus` (built and tested, neither merged
-  nor pushed). Once they are on its `master`, merge it here with `-s ours`: they come from here.
+- Windows of programs without a bundle are missed at times when they start (a race with their activation policy).
 
 ## Working on it
 
@@ -64,9 +61,6 @@ Known gaps:
 - The permission belongs to the bundle and its signature. To try the first start, build a copy with another name and identifier
   in `src/names.h` and `assets/Info.plist`: it has its own service, sockets and permission.
 - Only one of yabai and yabai+ may run at a time.
-- Fixes from the fork: `git fetch --no-tags /Users/main/yabai master && git merge --no-ff FETCH_HEAD`. To the fork: fetch
-  this repo there and cherry-pick. The fork moves windows from the daemon, so code for slides has to be adapted.
-- Other sessions work in the fork as well. Look at `git status` there before touching it.
 
 ## Things that cost time
 
