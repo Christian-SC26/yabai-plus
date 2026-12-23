@@ -166,6 +166,7 @@ struct window_node
     bool is_parked;
     float parked_x;
     float parked_y;
+    bool folds_behind; // in an accordion column whose later windows are behind the expanded one (view_scroll_place_folded)
     bool keeps_size; // out of sight behind a zoomed column, no need for the size of its area (scroll)
     bool is_zoomed;
     float min_width;

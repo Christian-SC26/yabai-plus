@@ -1164,6 +1164,9 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(keepsThePlaceOfAWindowThatIsAwayWhileOthersMove)                \
     ANGRY_ENTRY(doesNotPutAWindowBackInAColumnItWasTakenOutOf)                  \
     ANGRY_ENTRY(findsRanksForNewWindowsBetweenKnownOnes)                        \
+    ANGRY_ENTRY(putsAWindowBackInItsColumnPastANewOne)                          \
+    ANGRY_ENTRY(keepsZoomOfColumnsWhenWindowsMove)                              \
+    ANGRY_ENTRY(ordersAccordionColumnBehindExpandedWindowAboveAnotherDisplay)   \
     ANGRY_ENTRY(readsPlacesOfWindowsBackForTheSameWindowsOnly)                  \
     ANGRY_ENTRY(raisesFocusedWindowInStackBeforeLayout)                         \
     ANGRY_ENTRY(relayoutsAccordionWhenWindowReceivesFocus)                      \

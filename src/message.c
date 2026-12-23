@@ -2903,7 +2903,7 @@ static void handle_domain_window(FILE *rsp, struct token domain, char *message)
             if ((sscanf(value.text, ARGUMENT_WINDOW_RATIO, type, &r) == 2)) {
                 enum window_op_error result = window_manager_adjust_window_ratio(&g_window_manager, acting_window, parse_value_type(type), r);
                 if (result == WINDOW_OP_ERROR_INVALID_SRC_VIEW) {
-                    daemon_fail(rsp, "cannot adjust ratio of a non-managed window.\n");
+                    daemon_fail(rsp, "cannot adjust ratio of a window that is not in a bsp space.\n");
                 } else if (result == WINDOW_OP_ERROR_INVALID_SRC_NODE) {
                     daemon_fail(rsp, "cannot adjust ratio of a root node.\n");
                 }

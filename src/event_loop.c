@@ -324,7 +324,7 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
                 //
 
                 window_manager_adjust_layer(window, LAYER_BELOW);
-                view_add_window_node_with_insertion_point(view, window, prev_window_id);
+                view_add_window_node_with_insertion_point(view, window, view_remembers_window(view, window) ? 0 : prev_window_id);
                 window_manager_add_managed_window(&g_window_manager, window, view);
 
                 view_set_flag(view, VIEW_IS_DIRTY);
@@ -873,7 +873,7 @@ static EVENT_HANDLER(APPLICATION_VISIBLE)
             //
 
             window_manager_adjust_layer(window, LAYER_BELOW);
-            view_add_window_node_with_insertion_point(view, window, prev_window_id);
+            view_add_window_node_with_insertion_point(view, window, view_remembers_window(view, window) ? 0 : prev_window_id);
             window_manager_add_managed_window(&g_window_manager, window, view);
 
             view_set_flag(view, VIEW_IS_DIRTY);
@@ -1398,7 +1398,7 @@ static bool tabbed_window_swap(struct view *view, struct window *a, struct windo
     // NOTE: not window_node_flush; that animates the incoming tab in from the frame it kept while hidden.
     struct window_node *node = view_find_window_node(view, b->id);
     struct window_node *zoom = window_node_shown_zoom(node);
-    struct area area = zoom ? zoom->area : node->area;
+    struct area area = zoom ? zoom->area : window_node_window_area(node);
     window_manager_set_window_frame(b, area.x, area.y, area.w, area.h);
 
     debug("%s: %s %d -> %d\n", __FUNCTION__, b->application->name, a->id, b->id);

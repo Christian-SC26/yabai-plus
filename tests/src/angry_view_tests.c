@@ -2123,3 +2123,91 @@ ANGRY_TEST(keepsAccordionColumnWhenWindowsAreAddedAgain)
 
     ANGRY_ASSERT_ALL("an accordion column must come back as one, with the same window expanded", is_back, is_accordion, is_expanded, has_widths);
 }
+
+ANGRY_TEST(putsAWindowBackInItsColumnPastANewOne)
+{
+    struct angry_row row;
+    angry_row_begin(&row);
+    angry_row_add(&row, "ABC");
+    for (int i = 1; i < 3; ++i) view_linear_move_node(row.view, 8200 + i, 8200 + i - 1, false);
+    view_scroll_join_column(row.view, 8201, 8200, false);
+    view_update(row.view);
+
+    // NOTE: the new window gets a place between the two of the column.
+    view_remove_window_node(row.view, &row.windows[1]);
+    view_update(row.view);
+    angry_row_add(&row, "D");
+    view_linear_move_node(row.view, 8203, 8200, false);
+    view_update(row.view);
+    bool is_between = strcmp(angry_row_text(&row), "ADC") == 0;
+
+    angry_row_add(&row, "B");
+    bool is_back = strcmp(angry_row_text(&row), "[AB]DC") == 0;
+
+    angry_row_end(&row);
+    ANGRY_ASSERT_ALL("a window that comes back must go into its column, also if a new one is between them by rank", is_between, is_back);
+}
+
+ANGRY_TEST(keepsZoomOfColumnsWhenWindowsMove)
+{
+    struct angry_row row;
+    angry_row_begin(&row);
+    angry_row_add(&row, "ABC");
+    for (int i = 1; i < 3; ++i) view_linear_move_node(row.view, 8200 + i, 8200 + i - 1, false);
+    for (int i = 0; i < 3; ++i) window_manager_add_managed_window(&g_window_manager, &row.windows[i], row.view);
+    view_update(row.view);
+
+    // NOTE: A comes back before the zoomed B.
+    view_find_window_node(row.view, 8201)->zoom = row.view->root;
+    view_remove_window_node(row.view, &row.windows[0]);
+    window_manager_remove_managed_window(&g_window_manager, 8200);
+    angry_row_add(&row, "A");
+    bool is_kept = strcmp(angry_row_text(&row), "ABC") == 0 && view_find_window_node(row.view, 8201)->zoom == row.view->root;
+    window_manager_add_managed_window(&g_window_manager, &row.windows[0], row.view);
+
+    // NOTE: B is in a column with A, which keeps its width when C takes the place of B.
+    view_scroll_join_column(row.view, 8201, 8200, false);
+    view_find_window_node(row.view, 8201)->zoom = row.view->root;
+    view_scroll_swap_places(view_find_window_node(row.view, 8201), view_find_window_node(row.view, 8202));
+    bool is_swapped = strcmp(angry_row_text(&row), "[AC]B") == 0;
+    bool stays      = view_find_window_node(row.view, 8202)->zoom == row.view->root && !view_find_window_node(row.view, 8201)->zoom;
+
+    for (int i = 0; i < 3; ++i) window_manager_remove_managed_window(&g_window_manager, 8200 + i);
+    angry_row_end(&row);
+    ANGRY_ASSERT_ALL("the zoom must stay with the window that has it, or with the column of several windows it widens", is_kept, is_swapped, stays);
+}
+
+ANGRY_TEST(ordersAccordionColumnBehindExpandedWindowAboveAnotherDisplay)
+{
+    struct window_manager saved = g_window_manager;
+    struct angry_row row;
+    angry_folded_row_begin(&row, 8201);
+
+    struct window_node *first = view_find_window_node(row.view, 8200);
+    view_scroll_place_folded(row.view, (struct view_neighbors) { .below = true }, first);
+    struct area expanded = view_find_window_node(row.view, 8201)->placed, last = view_find_window_node(row.view, 8202)->placed;
+
+    uint32_t list[] = { 8201, 8200, 8202, 8203 };
+    view_scroll_sort_folded(row.view, list, 4);
+
+    g_linear_order_failed = false;
+    g_linear_order_list   = NULL;
+    view_order_linear_windows(row.view);
+    bool is_covered = false;
+    for (int i = 0; i < ts_buf_len(g_linear_order_list); ++i) is_covered |= g_linear_order_list[i].order == 1;
+    g_linear_order_list = NULL;
+
+    bool raises = !view_scroll_order_folded(row.view, first, 8200);
+
+    angry_row_end(&row);
+    g_window_manager.focused_window_id       = saved.focused_window_id;
+    g_window_manager.scroll_peek_width       = saved.scroll_peek_width;
+    g_window_manager.scroll_column_width     = saved.scroll_column_width;
+    g_window_manager.accordion_ribbon_width  = saved.accordion_ribbon_width;
+
+    ANGRY_ASSERT_ALL("later windows must show below the expanded one from behind it when they can not go past the edge",
+                     last.y > expanded.y && last.y + last.h == 600,
+                     memcmp(list, (uint32_t[]) { 8201, 8202, 8200, 8203 }, sizeof(list)) == 0,
+                     !is_covered,
+                     raises);
+}

@@ -508,12 +508,10 @@ struct view *space_manager_tile_window_on_space_with_insertion_point(struct spac
         return view;
     }
 
-    if (space_is_visible(view->sid)) {
-        if (view_is_linear_layout(view)) {
-            window_node_flush(view->root);
-        } else {
-            window_node_flush(node);
-        }
+    if (view_is_linear_layout(view)) {
+        view_flush(view);
+    } else if (space_is_visible(view->sid)) {
+        window_node_flush(node);
     } else {
         view_set_flag(view, VIEW_IS_DIRTY);
     }
