@@ -5,7 +5,7 @@
 //
 // The green button, ctrl+cmd+f and View > Enter Full Screen all go through -toggleFullScreen:, which
 // is taken over only for windows this payload installed itself on; other windows keep the native
-// behaviour. yabai talks to the payload over distributed notifications named after the pid of the
+// behaviour. yabai+ talks to the payload over distributed notifications named after the pid of the
 // app, carrying a short command as the object:
 //
 //     hello                     -> the payload answers with RFS_LOADED

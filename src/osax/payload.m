@@ -39,6 +39,13 @@
 #define has_bytes(n) ((size_t)(end - message) >= (size_t)(n))
 #define lerp(a, t, b) (((1.0-t)*a) + (t*b))
 
+// NOTE: a point of the window, and where it is on the display.
+struct mesh_point
+{
+    float local_x, local_y;
+    float global_x, global_y;
+};
+
 extern int SLSMainConnectionID(void);
 extern CGError SLSGetConnectionPSN(int cid, ProcessSerialNumber *psn);
 extern CGError SLSGetWindowAlpha(int cid, uint32_t wid, float *alpha);
@@ -78,7 +85,8 @@ extern CGError SLSTransactionSetSpaceAlpha(CFTypeRef transaction, uint64_t sid, 
 extern CGError SLSTransactionMoveWindowWithGroup(CFTypeRef transaction, uint32_t wid, CGPoint point);
 extern CGError SLSTransactionOrderWindowGroup(CFTypeRef transaction, uint32_t wid, int order, uint32_t rel_wid);
 extern CGError SLSTransactionSetWindowSystemAlpha(CFTypeRef transaction, uint32_t wid, float alpha);
-extern CGError SLSTransactionSetWindowTransform(CFTypeRef transaction, uint32_t wid, int unknown, int unknown2, CGAffineTransform t);
+extern CGError SLSTransactionSetWindowGlobalClipShape(CFTypeRef transaction, uint32_t wid, CFTypeRef region);
+extern CGError SLSTransactionSetWindowWarp(CFTypeRef transaction, uint32_t wid, int columns, int rows, const struct mesh_point *mesh);
 extern CGError SLSTransactionSetWindowAlpha(CFTypeRef transaction, uint32_t wid, float alpha);
 extern CGError SLSSetWindowLevel(int cid, uint32_t wid, int level);
 extern int SLSGetWindowSubLevel(int cid, uint32_t wid);
@@ -238,7 +246,7 @@ static void init_instances()
         //
         // @hack
         //
-        // NOTE(asmvik): For whatever reason, DPDesktopPictureManager can be initialized and swapped
+        // NOTE: For whatever reason, DPDesktopPictureManager can be initialized and swapped
         // to an alternate storage location instead of the usual one..
         //
         // This alternate storage location resides 8-bytes before the usual location, so we simply do

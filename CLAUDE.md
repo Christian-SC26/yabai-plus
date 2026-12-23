@@ -32,7 +32,7 @@ Tags, releases and pull requests only when the user asks for them.
 ## State (2026-12-23)
 
 Done: cleanup, renaming, slides of `scroll` and `accordion`, space slide and fade, `window_animation_duration`, windows
-that change their size in `scroll` and `accordion` (all animated in the Dock), remembered places of windows, and columns
+that change their size in `scroll` and `accordion` (all animated in the Dock, with their content at its own size), remembered places of windows, and columns
 of `scroll` that are an accordion (`window --toggle column-accordion`), the menu and the settings window, and `yabai+.app`
 with windows for the first start (access, then the choice of a layout) and an example of `scroll`, and key bindings of its own. The whole code was
 searched for bugs and dead code. `CHANGELOG.md` was started anew for 1.0. What was changed and fixed before that, in
@@ -52,7 +52,7 @@ Known gaps:
 - The Swift part has to build with the command line tools alone: no `@State`, `@Entry` or `#Preview`, whose macros only come
   with Xcode. It never waits for the daemon on the main thread, which the daemon can be waiting for.
 - Any change in `src/osax` needs a higher `OSAX_VERSION` in `src/osax/common.h` (CI checks it). That is why a comment in
-  `payload.m`, one in `rfs_payload.m` and one in `names.h` still have their old wording: change them along with the next one.
+  `names.h` still has its old wording: change it along with the next one.
 - Install: `make install && make sign`, `ditto "bin/yabai+.app" "/Applications/yabai+.app.new"`, move the old one away and the
   new one in its place (macOS kills a signed binary that was overwritten in place, code 137), then
   `yabai-plus --restart-service`. `/opt/homebrew/bin/yabai-plus` is a link into the application, and the rule in sudoers has
@@ -72,7 +72,10 @@ Known gaps:
 - macOS has the arrow keys with ⌃, ⌃⇧ and ⌃⌥⇧ for itself, and never passes them on to a hot key (`HotKeys.ofSystem`). A key
   press that is made up for a test needs the flags `fn` and `numericPad` for arrows, or no hot key gets it.
 - Never set a transform on a real window. When the Dock dies the window server takes it back, and the window is drawn far from
-  its place. Only pictures of windows are scaled; the window is hidden with system alpha 0 in the meantime.
+  its place. Only pictures of windows get a mesh (`picture_place`), which never scales what is in them. The window is hidden
+  with an empty global clip shape in the meantime, which the window server takes back by itself when the Dock dies.
+- `SLSHWCaptureWindowList` gives an empty picture of a window with system alpha 0, and without bit 15 only the part that is on
+  the display. Drawn into the whole frame, that part is stretched.
 - Windows of the Dock are above all others of their level. A picture covers more than its window did, hence `window_cover`.
   Pictures fade out from the lowest to the highest, or the next picture shows through instead of the window.
 - Applications bring back a window that is off the display, or whose title bar is below it. 1 pt at a side edge is enough for

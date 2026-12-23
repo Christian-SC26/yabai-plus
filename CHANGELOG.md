@@ -13,7 +13,7 @@ The first release will be 1.0. It continues the idea of [yabai](https://github.c
 - **Layouts**: `bsp`, `stack`, `float`, and two new ones. `scroll` is a row of columns that moves with focus or the trackpad, with one or several windows in a column, and `accordion` expands one window and keeps the title bars of the others in view
 - **Key bindings**: ⌃⌥ with the arrow keys goes between windows, and ⌘ as well moves them. There are 20 actions, each can get other keys in the settings, which also say when macOS uses them already. They are off until they are turned on, at the first start or in the settings, and kept in `~/.config/yabai-plus/keys`
 - **An example**: **Show an Example** in the menu fills a new space with colored windows in every kind of column of `scroll`, to try things with. It works with System Integrity Protection turned on as well
-- **Animations**: windows, columns and spaces move like a spring, on one thread at the refresh rate of the display, without access to Screen Recording
+- **Animations**: windows, columns and spaces move like a spring, on one thread at the refresh rate of the display, without access to Screen Recording. What is in a window keeps its size while the window changes its own: the frame shows more or less of it, and the new content comes in on the way
 - **Real fullscreen**: a window fills the whole display without a new space
 - **Places**: after a restart, windows are in their places again, with order, widths, ratios and zoom, and none of them moves while `yabairc` runs
 - **Native tabs** of an application in one tile, with `window_native_tabs on`

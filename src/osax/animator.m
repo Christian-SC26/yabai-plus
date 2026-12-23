@@ -465,10 +465,12 @@ static void moving_window_start(CFTypeRef transaction, struct window_slide *slid
 
 //
 // NOTE: windows that get another frame (struct window_resize). The daemon asks the application for the new frame at
-// once. The window is hidden meanwhile, and a picture of it goes to the new frame in its place. Near the end, and once the
-// application is done, the window fades in below the picture, and then the picture fades out. One of them can not be seen
-// through at any time. A window that ends up with another size than the one it was asked for, such as a terminal that only
-// shows whole lines, gets a picture that goes to the frame it really has.
+// once. The window is hidden meanwhile, and a picture of it goes to the new frame in its place. Nothing in a picture is
+// ever scaled, its frame only shows more or less of it (picture_place). As soon as the application is done, a picture of
+// what the window looks like now comes in below the first one, which gives way to it on the way. At the end the window
+// takes the place of its pictures: it fades in below them, and then they fade out. One of them can not be seen through at
+// any time. A window that ends up with another size than the one it was asked for, such as a terminal that only shows
+// whole lines, gets pictures that go to the frame it really has.
 //
 // The windows of the Dock are above all others of their level, whatever they are asked for. So the pictures are only in
 // order among themselves, and a window that does not move but is above one that does is covered with a picture of it too.
@@ -483,19 +485,28 @@ static void moving_window_start(CFTypeRef transaction, struct window_slide *slid
 #define WINDOW_COVER_MAX       16
 #define RESIZING_WINDOW_STABLE 0.1  // seconds without a change, after which the application is done
 #define RESIZING_WINDOW_WAIT   0.25 // seconds after the end to wait for an application that did not do anything
-#define RESIZING_WINDOW_FADE   0.6  // of the duration, at its end
+#define RESIZING_WINDOW_FADE   0.3  // of the duration, at its end, in which the window takes the place of its pictures
+#define RESIZING_WINDOW_BLEND  0.4  // of the duration, in which a picture gives way to the next one
+#define WINDOW_PICTURE_MAX     4
+#define PICTURE_CORNER         32.0f // points, enough for every corner that a window can have
+#define PICTURE_EDGE           2.0f  // points that stay at the right and at the bottom edge between the corners
+#define PICTURE_LINES          7
+#define PICTURE_POINTS         (2 * (PICTURE_LINES - 1))
 
 struct picture
 {
     uint32_t wid;
     CGRect frame;
+    double time; // since when it is shown
     struct { float deviation, density; int x, y, flags; double shown; } shadow;
 };
 
 struct resizing_window
 {
     uint32_t wid;
-    struct picture picture;
+    struct picture pictures[WINDOW_PICTURE_MAX]; // from the oldest, which is the highest, to the latest
+    int picture_count;
+    uint32_t request;
     struct spring x, y, w, h;
     CGRect to;
     CGRect frame;  // as shown
@@ -504,14 +515,17 @@ struct resizing_window
     double change_time;
     double duration;
     double start;
+    double done_time;
+    bool has_result; // the latest picture shows what the application did
     double fade_start;
-    double fade; // from 0 to 1, the window fades in during the first half and the picture fades out during the second
+    double fade; // from 0 to 1, the window fades in during the first half and the pictures fade out during the second
     double held; // of the fade, waiting for the pictures below
     int order;   // from the highest to the lowest picture
 };
 
 static struct resizing_window resizing_windows[RESIZING_WINDOW_MAX];
 static int resizing_window_count;
+static uint32_t resizing_window_request;
 
 struct window_cover
 {
@@ -537,14 +551,6 @@ static bool frame_equals(CGRect a, CGRect b)
 {
     return fabs(a.origin.x - b.origin.x) < 1.0 && fabs(a.size.width  - b.size.width)  < 1.0 &&
            fabs(a.origin.y - b.origin.y) < 1.0 && fabs(a.size.height - b.size.height) < 1.0;
-}
-
-// NOTE: maps from the display to the window.
-static CGAffineTransform frame_transform(CGSize size, CGRect frame)
-{
-    CGAffineTransform move  = CGAffineTransformMakeTranslation(-frame.origin.x, -frame.origin.y);
-    CGAffineTransform scale = CGAffineTransformMakeScale(size.width / fmax(frame.size.width, 1.0), size.height / fmax(frame.size.height, 1.0));
-    return CGAffineTransformConcat(move, scale);
 }
 
 static bool window_is_shown_in_place(uint32_t wid, CGRect bounds)
@@ -586,7 +592,8 @@ static struct picture picture_create(uint32_t wid)
     int cid = SLSMainConnectionID();
     if (SLSGetWindowBounds(cid, wid, &result.frame) != kCGErrorSuccess) return result;
 
-    CFArrayRef images = SLSHWCaptureWindowList(cid, &wid, 1, (1 << 11) | (1 << 8));
+    // NOTE: with the part of the window that is off the display, and whatever shape it has at the moment (window_set_hidden).
+    CFArrayRef images = SLSHWCaptureWindowList(cid, &wid, 1, (1 << 15) | (1 << 11) | (1 << 8));
     if (!images) return result;
 
     if (CFArrayGetCount(images)) {
@@ -650,9 +657,66 @@ static void picture_drop(CFTypeRef transaction, struct picture *picture)
     picture->wid = 0;
 }
 
+//
+// NOTE: a picture is shown through a mesh. Everything keeps its size and its place from the top left corner, the other
+// corners stay in the corners of the frame, and a thin edge between them stays at the right and at the bottom. So a frame
+// that is smaller than the picture cuts it. In a larger one, the last points before the edge fill what is missing, which
+// is only the background in most windows. If it is larger in both directions, they are taken from before the corner, as
+// that would show otherwise.
+//
+static void picture_mesh_lines(float *lines, float size, float shown_size, float corner)
+{
+    float values[PICTURE_LINES] = { 0.0f, corner, size - corner, size - PICTURE_EDGE, shown_size - corner, shown_size - PICTURE_EDGE, shown_size };
+
+    for (int i = 0; i < PICTURE_LINES; ++i) {
+        float value = fmaxf(fminf(values[i], shown_size), 0.0f);
+        int at = i;
+        for (; at > 0 && lines[at - 1] > value; --at) lines[at] = lines[at - 1];
+        lines[at] = value;
+    }
+}
+
+// NOTE: the place in the picture of one end of a part of the frame, which has the same source from one end to the other.
+static float picture_mesh_source(float from, float to, bool is_end, float size, float shown_size, float edge)
+{
+    float center = 0.5f * (from + to);
+    float value  = is_end ? to : from;
+    if (center > shown_size - edge) return value - shown_size + size;
+    if (center < size - edge)       return value;
+    return size - edge - (is_end ? 0.5f : 1.0f);
+}
+
 static void picture_place(CFTypeRef transaction, struct picture *picture, CGRect frame, double alpha)
 {
-    SLSTransactionSetWindowTransform(transaction, picture->wid, 0, 0, frame_transform(picture->frame.size, frame));
+    float w = picture->frame.size.width;
+    float h = picture->frame.size.height;
+    float shown_w = fmaxf(frame.size.width, 1.0f);
+    float shown_h = fmaxf(frame.size.height, 1.0f);
+    float corner  = fminf(PICTURE_CORNER, 0.5f * fminf(fminf(w, h), fminf(shown_w, shown_h)));
+    bool is_larger = shown_w > w && shown_h > h;
+
+    float x[PICTURE_LINES], y[PICTURE_LINES];
+    picture_mesh_lines(x, w, shown_w, corner);
+    picture_mesh_lines(y, h, shown_h, corner);
+
+    // NOTE: each part has four points of its own, so that parts beside each other can come from different places.
+    struct mesh_point mesh[PICTURE_POINTS * PICTURE_POINTS];
+    for (int i = 0; i < PICTURE_POINTS * PICTURE_POINTS; ++i) {
+        int column = i % PICTURE_POINTS, row = i / PICTURE_POINTS;
+        float x0 = x[column / 2], x1 = x[column / 2 + 1];
+        float y0 = y[row / 2],    y1 = y[row / 2 + 1];
+        bool is_corner_column = 0.5f * (x0 + x1) < corner || 0.5f * (x0 + x1) > shown_w - corner;
+        bool is_corner_row    = 0.5f * (y0 + y1) < corner || 0.5f * (y0 + y1) > shown_h - corner;
+
+        mesh[i] = (struct mesh_point) {
+            .local_x  = picture_mesh_source(x0, x1, column % 2, w, shown_w, is_larger || is_corner_row    ? corner : fminf(PICTURE_EDGE, corner)),
+            .local_y  = picture_mesh_source(y0, y1, row % 2,    h, shown_h, is_larger || is_corner_column ? corner : fminf(PICTURE_EDGE, corner)),
+            .global_x = frame.origin.x + (column % 2 ? x1 : x0),
+            .global_y = frame.origin.y + (row % 2    ? y1 : y0)
+        };
+    }
+
+    SLSTransactionSetWindowWarp(transaction, picture->wid, PICTURE_POINTS, PICTURE_POINTS, mesh);
     SLSTransactionSetWindowAlpha(transaction, picture->wid, alpha);
 }
 
@@ -665,6 +729,24 @@ static void picture_release_unused(void)
     unused_picture_count = 0;
 }
 
+//
+// NOTE: a window is hidden by a shape with nothing in it, which a picture of the window does not have to follow. With a
+// system alpha of 0, there would be nothing in the picture either.
+//
+static void window_set_hidden(CFTypeRef transaction, uint32_t wid, bool is_hidden)
+{
+    CFTypeRef region = is_hidden ? CGRegionCreateEmptyRegion() : NULL;
+    SLSTransactionSetWindowGlobalClipShape(transaction, wid, region);
+    if (region) CFRelease(region);
+}
+
+static void resizing_window_drop_pictures(CFTypeRef transaction, struct resizing_window *window, int count)
+{
+    for (int i = 0; i < count; ++i) picture_drop(transaction, &window->pictures[i]);
+    window->picture_count -= count;
+    memmove(window->pictures, window->pictures + count, window->picture_count * sizeof(struct picture));
+}
+
 static void resizing_window_finish(CFTypeRef transaction, int index)
 {
     struct resizing_window *window = &resizing_windows[index];
@@ -673,8 +755,9 @@ static void resizing_window_finish(CFTypeRef transaction, int index)
     resize_results[result].to     = window->to;
     resize_results[result].bounds = window->bounds;
 
+    window_set_hidden(transaction, window->wid, false);
     SLSTransactionSetWindowSystemAlpha(transaction, window->wid, 1.0f);
-    picture_drop(transaction, &window->picture);
+    resizing_window_drop_pictures(transaction, window, window->picture_count);
     resizing_windows[index] = resizing_windows[--resizing_window_count];
 }
 
@@ -802,6 +885,53 @@ static bool resizing_window_is_done(struct resizing_window *window, double time)
     return time - window->start >= window->duration + RESIZING_WINDOW_WAIT;
 }
 
+static void resizing_window_add_result(uint32_t wid, uint32_t request, struct picture picture)
+{
+    pthread_mutex_lock(&animator.lock);
+    int index = resizing_window_find(wid);
+    if (index == -1 || resizing_windows[index].request != request) {
+        if (picture.wid) SLSReleaseWindow(SLSMainConnectionID(), picture.wid);
+        pthread_mutex_unlock(&animator.lock);
+        return;
+    }
+
+    struct resizing_window *window = &resizing_windows[index];
+    window->has_result = true;
+
+    if (picture.wid) {
+        CFTypeRef transaction = SLSTransactionCreate(SLSMainConnectionID());
+        if (window->picture_count == WINDOW_PICTURE_MAX) resizing_window_drop_pictures(transaction, window, 1);
+        picture.time = CACurrentMediaTime();
+        picture_place(transaction, &picture, window->frame, 0.0);
+        SLSTransactionOrderWindowGroup(transaction, picture.wid, -1, window->pictures[window->picture_count - 1].wid);
+        window->pictures[window->picture_count++] = picture;
+        SLSTransactionCommit(transaction, 1);
+        CFRelease(transaction);
+        picture_release_unused();
+    }
+    pthread_mutex_unlock(&animator.lock);
+}
+
+// NOTE: taking the picture must not hold up what is moving. An answer to anything but the last request is thrown away.
+static void resizing_window_request_result(struct resizing_window *window)
+{
+    uint32_t wid     = window->wid;
+    uint32_t request = ++resizing_window_request;
+
+    window->request    = request;
+    window->has_result = false;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
+        @autoreleasepool { resizing_window_add_result(wid, request, picture_create(wid)); }
+    });
+}
+
+// NOTE: from 0 to 1, the picture fades in during the first half and the one above it fades out during the second.
+static double resizing_window_blend(struct resizing_window *window, int index, double time)
+{
+    if (index >= window->picture_count) return 0.0;
+    return fmax(fmin((time - window->pictures[index].time) / (window->duration * RESIZING_WINDOW_BLEND), 1.0), 0.0);
+}
+
 static void resizing_window_tick(CFTypeRef transaction, double time)
 {
     int cid = SLSMainConnectionID();
@@ -818,6 +948,7 @@ static void resizing_window_tick(CFTypeRef transaction, double time)
             continue;
         }
 
+        bool has_other_size = !CGSizeEqualToSize(bounds.size, window->bounds.size);
         if (!CGRectEqualToRect(bounds, window->bounds)) {
             window->bounds      = bounds;
             window->is_changed  = true;
@@ -830,8 +961,19 @@ static void resizing_window_tick(CFTypeRef transaction, double time)
         spring_advance(&window->w, t, window->duration);
         spring_advance(&window->h, t, window->duration);
 
-        if (!window->fade_start && t >= window->duration * (1.0 - RESIZING_WINDOW_FADE) && resizing_window_is_done(window, time)) {
+        if (!window->done_time) {
+            if (resizing_window_is_done(window, time)) {
+                window->done_time = time;
+                resizing_window_request_result(window);
+            }
+        } else if (has_other_size && !window->fade_start) {
+            resizing_window_request_result(window);
+        }
+
+        bool is_result_shown = window->has_result && resizing_window_blend(window, window->picture_count - 1, time) >= 0.5;
+        if (!window->fade_start && t >= window->duration * (1.0 - RESIZING_WINDOW_FADE) && is_result_shown) {
             window->fade_start = time;
+            window_set_hidden(transaction, window->wid, false);
         }
 
         double progress = window->fade_start ? (time - window->fade_start) / (window->duration * RESIZING_WINDOW_FADE) : 0.0;
@@ -843,14 +985,19 @@ static void resizing_window_tick(CFTypeRef transaction, double time)
             continue;
         }
 
-        double fade = fmin(progress, 1.0);
-        fade = fade * fade * (3.0 - 2.0 * fade);
-        window->frame = CGRectMake(window->x.x + fade * (bounds.origin.x    - window->to.origin.x),
-                                   window->y.x + fade * (bounds.origin.y    - window->to.origin.y),
-                                   window->w.x + fade * (bounds.size.width  - window->to.size.width),
-                                   window->h.x + fade * (bounds.size.height - window->to.size.height));
+        double settled = window->done_time ? fmin((time - window->done_time) / (window->duration * RESIZING_WINDOW_BLEND), 1.0) : 0.0;
+        settled = settled * settled * (3.0 - 2.0 * settled);
+        window->frame = CGRectMake(window->x.x + settled * (bounds.origin.x    - window->to.origin.x),
+                                   window->y.x + settled * (bounds.origin.y    - window->to.origin.y),
+                                   window->w.x + settled * (bounds.size.width  - window->to.size.width),
+                                   window->h.x + settled * (bounds.size.height - window->to.size.height));
         if (window->fade_start) SLSTransactionSetWindowSystemAlpha(transaction, window->wid, fmin(2.0 * window->fade, 1.0));
-        picture_place(transaction, &window->picture, window->frame, fmin(2.0 - 2.0 * window->fade, 1.0));
+
+        while (resizing_window_blend(window, 1, time) >= 1.0) resizing_window_drop_pictures(transaction, window, 1);
+        for (int j = 0; j < window->picture_count; ++j) {
+            double alpha = fmin(2.0 * resizing_window_blend(window, j, time), 1.0) * fmin(2.0 - 2.0 * resizing_window_blend(window, j + 1, time), 1.0);
+            picture_place(transaction, &window->pictures[j], window->frame, alpha * fmin(2.0 - 2.0 * window->fade, 1.0));
+        }
     }
 
     window_cover_tick(transaction);
@@ -858,7 +1005,10 @@ static void resizing_window_tick(CFTypeRef transaction, double time)
     // NOTE: the shadow of the window can not be seen either as long as there is a picture between them.
     for (int i = 0; i < resizing_window_count; ++i) {
         struct resizing_window *window = &resizing_windows[i];
-        if (window->fade_start) picture_set_shadow(&window->picture, resizing_window_is_above_picture(window) ? 1.0 : 1.0 - fmin(2.0 * window->fade, 1.0));
+        for (int j = 0; j < window->picture_count - 1; ++j) {
+            picture_set_shadow(&window->pictures[j], 1.0 - fmin(2.0 * resizing_window_blend(window, j + 1, time), 1.0));
+        }
+        if (window->fade_start) picture_set_shadow(&window->pictures[window->picture_count - 1], resizing_window_is_above_picture(window) ? 1.0 : 1.0 - fmin(2.0 * window->fade, 1.0));
     }
 }
 
@@ -912,27 +1062,31 @@ static void resizing_window_start(CFTypeRef transaction, struct window_resize *r
         }
 
         if (picture.wid) {
-            picture_drop(transaction, &window->picture);
-            window->picture = picture;
+            resizing_window_drop_pictures(transaction, window, window->picture_count);
+            window->pictures[window->picture_count++] = picture;
         } else {
-            picture_set_shadow(&window->picture, 1.0);
+            picture_set_shadow(&window->pictures[window->picture_count - 1], 1.0);
         }
     } else if (picture.wid) {
         window  = &resizing_windows[resizing_window_count++];
-        *window = (struct resizing_window) { .wid = resize->wid, .picture = picture, .frame = picture.frame };
+        *window = (struct resizing_window) { .wid = resize->wid, .pictures = { picture }, .picture_count = 1, .frame = picture.frame };
     } else {
         return;
     }
 
     int cover = window_cover_find(window->wid);
     if (cover != -1) window_cover_remove(transaction, cover);
-    SLSTransactionSetWindowSystemAlpha(transaction, window->wid, 0.0f);
+    window_set_hidden(transaction, window->wid, true);
+    SLSTransactionSetWindowSystemAlpha(transaction, window->wid, 1.0f);
 
     window->to          = to;
     window->is_changed  = false;
     window->change_time = 0;
     window->duration    = duration;
     window->start       = 0;
+    window->request     = 0;
+    window->done_time   = 0;
+    window->has_result  = false;
     window->fade_start  = 0;
     window->fade        = 0;
     window->held        = 0;
@@ -943,7 +1097,8 @@ static void resizing_window_start(CFTypeRef transaction, struct window_resize *r
     spring_start(&window->w, window->frame.size.width,  to.size.width);
     spring_start(&window->h, window->frame.size.height, to.size.height);
 
-    picture_place(transaction, &window->picture, window->frame, 1.0);
+    // NOTE: those that are on their way in or out go on with that at the next frame.
+    if (picture.wid) picture_place(transaction, &window->pictures[0], window->frame, 1.0);
 }
 
 //
@@ -1002,8 +1157,10 @@ static void resizing_window_list_start(struct window_resize *list, int count, do
         int cover  = window_cover_find(windows[i]);
         if (moving != -1) resizing_windows[moving].order = i;
         if (cover  != -1) window_covers[cover].order     = i;
-        uint32_t picture = moving != -1 ? resizing_windows[moving].picture.wid : cover != -1 ? window_covers[cover].picture.wid : 0;
-        if (picture) SLSTransactionOrderWindowGroup(transaction, picture, 1, 0);
+        for (int j = moving != -1 ? resizing_windows[moving].picture_count - 1 : -1; j >= 0; --j) {
+            SLSTransactionOrderWindowGroup(transaction, resizing_windows[moving].pictures[j].wid, 1, 0);
+        }
+        if (cover != -1) SLSTransactionOrderWindowGroup(transaction, window_covers[cover].picture.wid, 1, 0);
     }
     SLSTransactionCommit(transaction, 1);
     CFRelease(transaction);
