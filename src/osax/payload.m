@@ -1004,7 +1004,8 @@ static void do_handshake(int sockfd)
     bytes[version_length] = '\0';
     bytes[bytes_length] = '\n';
 
-    send(sockfd, bytes, bytes_length+1, 0);
+    // NOTE: a client that is gone already must not end the Dock with a SIGPIPE. SO_NOSIGPIPE can not be set on its socket any more.
+    send(sockfd, bytes, bytes_length+1, MSG_NOSIGNAL);
 }
 
 static void handle_message(int sockfd, char *message, int length)
@@ -1101,10 +1102,6 @@ static void *handle_connection(void *unused)
     for (;;) {
         int sockfd = accept(daemon_sockfd, NULL, 0);
         if (sockfd == -1) continue;
-
-        // NOTE: a client that is gone already must not end the Dock with a SIGPIPE when it is answered.
-        int is_on = 1;
-        setsockopt(sockfd, SOL_SOCKET, SO_NOSIGPIPE, &is_on, sizeof(is_on));
 
         char message[SA_SOCKET_BUFF_LEN];
         int length = read_message(sockfd, message);

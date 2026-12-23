@@ -1,7 +1,7 @@
 # yabai+
 
 Tiling window manager for macOS 27+ on Apple Silicon. Split off the fork `/Users/main/yabai` (`Christian-SC26/yabai`) on
-2026-12-22 and a project of its own since. Private repo `Christian-SC26/yabai-plus`, branch `master`.
+2026-12-22 and a project of its own since. Public repo `Christian-SC26/yabai-plus`, branch `master`.
 
 Keep the sections "Where this is going" and "State" up to date when something in them changes.
 
@@ -43,7 +43,8 @@ Known gaps:
 - Build with `make`, without `-j`: one rule generates three files. Then `make -C tests`, never two test runs at once.
 - Any change in `src/osax` needs a higher `OSAX_VERSION` in `src/osax/common.h` (CI checks it), and the version in the
   changelog entry changes with it.
-- Install: `make install && make sign`, copy `bin/yabai-plus` to `/opt/homebrew/bin/`, `sudo -n yabai-plus --load-sa`,
+- Install: `make install && make sign`, copy `bin/yabai-plus` to `/opt/homebrew/bin/` under another name and rename it (macOS
+  kills a signed binary that was overwritten in place, code 137), `sudo -n yabai-plus --load-sa`,
   then `yabai-plus --restart-service`. After a change of `OSAX_VERSION`, run `--load-sa` a second time once the Dock is back:
   the first one only installs it. This restarts the Dock.
 - Only one of yabai and yabai+ may run at a time.
@@ -59,5 +60,6 @@ Known gaps:
 - Applications bring back a window that is off the display, or whose title bar is below it. 1 pt at a side edge is enough for
   it to stay (`view_scroll_hide_from_gaps`). Putting a window where its application does not leave it makes an endless loop.
 - `ts_buf` grows in place, so only the last one allocated can grow. Two that are filled in turns overwrite each other.
+- `SO_NOSIGPIPE` can not be set on a socket whose client is gone already. Answers from the Dock need `MSG_NOSIGNAL`.
 - Window server calls behave differently in the Dock than in a test program. Try them through the socket of the payload, on
   throwaway windows, and compare the transform of every window with its bounds afterwards.
