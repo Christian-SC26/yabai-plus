@@ -207,7 +207,7 @@ static MOUSE_HANDLER(mouse_handler)
         uint8_t mod = mouse_mod_from_cgflags(CGEventGetFlags(event));
         if (mod == mouse_state->modifier) return event;
 
-        event_loop_post(&g_event_loop, MOUSE_MOVED, (void *) CFRetain(event), mod);
+        event_loop_post(&g_event_loop, MOUSE_MOVED, (void *) CFRetain(event), 0);
     } break;
     case kCGEventScrollWheel: {
         uint8_t mod = mouse_mod_from_cgflags(CGEventGetFlags(event));

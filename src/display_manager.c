@@ -77,12 +77,6 @@ void display_manager_set_label_for_display(struct display_manager *dm, uint32_t 
     }));
 }
 
-CFStringRef display_manager_main_display_uuid(void)
-{
-    uint32_t did = display_manager_main_display_id();
-    return display_uuid(did);
-}
-
 uint32_t display_manager_main_display_id(void)
 {
     return CGMainDisplayID();
@@ -465,8 +459,7 @@ enum space_op_error display_manager_focus_space(uint32_t did, uint64_t sid)
 
     mission_control_note_user_space_focus();
 
-    bool disable_sa = getenv("YABAI_DISABLE_SA") != NULL || getenv("YABAI_SIMULATE_SIP_ON") != NULL;
-    if (!disable_sa && scripting_addition_focus_space(sid, g_space_manager.space_animation_duration, g_space_manager.space_animation)) {
+    if (scripting_addition_focus_space(sid, g_space_manager.space_animation_duration, g_space_manager.space_animation)) {
         return SPACE_OP_ERROR_SUCCESS;
     }
 

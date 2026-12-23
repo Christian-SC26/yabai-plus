@@ -4,8 +4,7 @@
 #include <Security/Security.h>
 #include <mach/mach_time.h>
 #include <mach-o/dyld.h>
-#include <mach-o/swap.h>
-#include <bootstrap.h>
+#include <mach-o/nlist.h>
 
 
 #include <stdio.h>
@@ -18,7 +17,6 @@
 #include <assert.h>
 #include <fcntl.h>
 #include <regex.h>
-#include <execinfo.h>
 #include <signal.h>
 #include <unistd.h>
 #include <sys/wait.h>
@@ -27,10 +25,6 @@
 #include <sys/sysctl.h>
 #include <sys/socket.h>
 #include <sys/un.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <netdb.h>
-#include <poll.h>
 #include <semaphore.h>
 #include <pthread.h>
 #include <pwd.h>
@@ -43,7 +37,6 @@
 #include "misc/macros.h"
 #include "misc/memory_pool.h"
 #include "misc/ts.h"
-//#include "misc/autorelease.h"
 #include "misc/notify.h"
 #include "misc/log.h"
 #include "misc/helpers.h"

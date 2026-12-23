@@ -26,13 +26,6 @@ ANGRY_TEST(managesDisplayLabelsSettingAndQueryingAndRemoving) {
                      missing);
 }
 
-ANGRY_TEST(resolvesMainDisplayUuidMatchingMainDisplayId) {
-    CFStringRef uuid = display_manager_main_display_uuid();
-    uint32_t did = display_manager_main_display_id();
-    if (uuid) CFRelease(uuid);
-    ANGRY_ASSERT(did > 0, "display_manager_main_display_uuid or id returned zero");
-}
-
 ANGRY_TEST(findsDisplayHoldingTheDock) {
     uint32_t did = display_manager_dock_display_id();
     ANGRY_ASSERT(did != 0, "expected the Dock to be on one of the displays");

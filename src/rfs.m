@@ -16,15 +16,6 @@ char *rfs_bar_to_string(int bar)
     return rfs_bar_str[bar >= RFS_BAR_HIDE && bar <= RFS_BAR_SHOW ? bar : RFS_BAR_UNSET];
 }
 
-//
-// NOTE: the same test as `rfs check`: an app whose signature only loads libraries signed by its own
-// team (library-validation, or restrict) refuses the payload unless AMFI is told to stay out of the way.
-//
-bool rfs_signing_allows_payload(uint32_t flags, bool amfi_bypass)
-{
-    return amfi_bypass || !(flags & (kSecCodeSignatureLibraryValidation | kSecCodeSignatureRestrict));
-}
-
 enum rfs_check_status rfs_classify_signing(uint32_t flags, bool is_rosetta, bool amfi_bypass, bool *has_library_validation)
 {
     bool restricted = (flags & (kSecCodeSignatureLibraryValidation | kSecCodeSignatureRestrict)) != 0;

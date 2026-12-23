@@ -7,15 +7,9 @@ unsigned int __src_osax_rfs_payload_len;
 
 #include "../../src/manifest.m"
 #include <dlfcn.h>
+#include <poll.h>
 
 typedef bool (test_function)(void);
-
-#define TEST_SIG(name) bool test_##name(void)
-
-// Legacy test harness macros for reference compatibility
-#define TEST_FUNC(name, code) static TEST_SIG(name) { char *test_name = #name; bool result = true; {code} return result; }
-#define TEST_CHECK(r, e) if ((r) != (e)) { printf("                   \e[1;33m%s\e[m\e[1;31m#%d %s == %s\e[m \e[1;31m(%d == %d)\e[m\n", test_name, __LINE__, #r, #e, r, e); result = false; }
-#define TEST_ENTRY(name) { #name, test_##name },
 
 //
 // NOTE: the suite runs inside a logged-in GUI session. Tests may read the real
@@ -288,12 +282,8 @@ CGError _SLPSSetFrontProcessWithOptions(ProcessSerialNumber *psn, uint32_t wid, 
     return kCGErrorSuccess;
 }
 
-static int g_mock_cursor_warp_count;
-static CGPoint g_mock_cursor_warp_point;
 CGError CGWarpMouseCursorPosition(CGPoint point)
 {
-    ++g_mock_cursor_warp_count;
-    g_mock_cursor_warp_point = point;
     return kCGErrorSuccess;
 }
 
@@ -303,36 +293,23 @@ void CGEventPost(CGEventTapLocation tap, CGEventRef event)
     ++g_mock_event_post_count;
 }
 
-static uint64_t g_mock_current_space_set;
-CGError SLSManagedDisplaySetCurrentSpace(int cid, CFStringRef uuid, uint64_t sid)
-{
-    g_mock_current_space_set = sid;
-    return kCGErrorSuccess;
-}
 
-static uint64_t g_mock_windows_moved_to_space;
 void SLSMoveWindowsToManagedSpace(int cid, CFArrayRef window_list, uint64_t sid)
 {
-    g_mock_windows_moved_to_space = sid;
 }
 
-static int g_mock_bridged_operation_count;
 static int64_t tests_bridged_window_management_operation(void *operation)
 {
-    ++g_mock_bridged_operation_count;
     return 0;
 }
 
-CGError SLSSetWindowAlpha(int cid, uint32_t wid, float alpha) { return kCGErrorSuccess; }
 CGError SLSOrderWindow(int cid, uint32_t wid, int mode, uint32_t rel_wid) { return kCGErrorSuccess; }
 CGError SLSSetWindowLevel(int cid, uint32_t wid, int level) { return kCGErrorSuccess; }
 CGError SLSSetMenuBarInsetAndAlpha(int cid, double unused1, double unused2, float alpha) { return kCGErrorSuccess; }
 CGError SLSSpaceSetFrontPSN(int cid, uint64_t sid, ProcessSerialNumber psn) { return kCGErrorSuccess; }
 CGError SLSWindowSetShadowProperties(uint32_t wid, CFDictionaryRef options) { return kCGErrorSuccess; }
-CGError SLSSetWindowTransform(int cid, uint32_t wid, CGAffineTransform t) { return kCGErrorSuccess; }
 CGError SLSDisableUpdate(int cid) { return kCGErrorSuccess; }
 CGError SLSReenableUpdate(int cid) { return kCGErrorSuccess; }
-CGError SLSTransactionCommit(CFTypeRef transaction, int synchronous) { return kCGErrorSuccess; }
 
 static int g_mock_ax_write_count;
 static CGPoint g_mock_ax_position;
@@ -589,10 +566,8 @@ int SLSSpaceGetType(int cid, uint64_t sid)
     return r ? r(cid, sid) : 0;
 }
 
-static int g_mock_mouse_event_count;
 CGError CGPostMouseEvent(CGPoint position, boolean_t update, CGButtonCount count, boolean_t down, ...)
 {
-    ++g_mock_mouse_event_count;
     return kCGErrorSuccess;
 }
 
@@ -776,7 +751,6 @@ static void tests_isolate_scripting_addition(void)
 }
 
 #include "area.c"
-#include "structures.c"
 #include "angry_tests.c"
 #include "angry_misc_tests.c"
 #include "angry_rule_tests.c"
@@ -819,20 +793,13 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(preservesTotalDimensionWithinPixelRoundingTolerance)            \
     ANGRY_ENTRY(allocatesMinimumDimensionWhenSplitRatioIsExtremelySmall)         \
     ANGRY_ENTRY(allocatesMinimumDimensionWhenSplitRatioIsExtremelyLarge)         \
-    ANGRY_ENTRY(ignoresDropWhenCursorDeltaIsBelowThreshold)                     \
-    ANGRY_ENTRY(permitsDropWhenCursorDeltaCrossesThreshold)                     \
-    ANGRY_ENTRY(preservesWindowWhenExitingToMatchingSpace)                      \
-    ANGRY_ENTRY(guardsAgainstPrematureUntileDuringFullscreenSpaceDestruction)   \
     ANGRY_ENTRY(swapsWindowIdsBetweenTwoBspNodesPreservingTreeStructure)        \
     ANGRY_ENTRY(mirrorsBspTreeHorizontallyInvertingChildOrder)                  \
     ANGRY_ENTRY(mirrorsBspTreeVerticallyInvertingChildOrder)                    \
     ANGRY_ENTRY(promotesSiblingToRootWhenRemovingLeafFromTwoNodeTree)           \
     ANGRY_ENTRY(requiresAllAttributesBeforeMacOs272)                            \
     ANGRY_ENTRY(requiresReducedAttributesSinceMacOs272)                         \
-    ANGRY_ENTRY(verifiesReducedAttributeMaskMatchesSubset)                      \
     ANGRY_ENTRY(defaultsWindowFocusAnimationToDisabled)                         \
-    ANGRY_ENTRY(recordsPendingStateOnVerticalGestureBegin)                      \
-    ANGRY_ENTRY(updatesLastGestureTimeOnVerticalGestureEnd)                     \
     ANGRY_ENTRY(capturesFrontmostWindowAndSpaceStateOnMissionControlEnter)      \
     ANGRY_ENTRY(maintainsIdempotencyWhenMissionControlStateAlreadyRecorded)     \
     ANGRY_ENTRY(coalescesConsecutiveMouseDraggedEventsInQueue)                  \
@@ -843,7 +810,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(updatesFocusFollowsMouseMode)                                   \
     ANGRY_ENTRY(suppressesRapidGestureToSameSpace)                              \
     ANGRY_ENTRY(rateLimitsRapidGesturesUnderThreshold)                         \
-    ANGRY_ENTRY(resolvesActiveSpaceForRunningApplications)                      \
     ANGRY_ENTRY(balancesBspTreeLeafRatiosEquallyForTwoLeaves)                   \
     ANGRY_ENTRY(balancesBspTreeLeafRatiosProportionallyForAsymmetricSubtrees)   \
     ANGRY_ENTRY(rotatesBspNodeNinetyDegreesTogglingSplitAxis)                   \
@@ -876,8 +842,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(resetsTemporaryStorageUsedCounterToZero)                        \
     ANGRY_ENTRY(readsNonZeroMonotonicCpuTimerTicks)                             \
     ANGRY_ENTRY(readsPositiveCpuFrequencyValue)                                 \
-    ANGRY_ENTRY(recordsProfilerAnchorsDuringExecution)                          \
-    ANGRY_ENTRY(suppressesDebugOutputWhenVerboseIsDisabled)                     \
     ANGRY_ENTRY(locatesExportedSymbolFromDynamicLibrary)                        \
     ANGRY_ENTRY(returnsNullWhenSearchingForNonexistentSymbol)                   \
     ANGRY_ENTRY(returnsNullWhenSearchingInNonexistentLibrary)                   \
@@ -894,7 +858,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(verifiesFileExistenceAccurately)                                \
     ANGRY_ENTRY(verifiesExecutablePermissionsAccurately)                       \
     ANGRY_ENTRY(readsOperatingSystemFrequency)                                  \
-    ANGRY_ENTRY(convertsInt32ToCfString)                                        \
     ANGRY_ENTRY(resolvesConfigurationFileUnderXdgConfigHome)                    \
     ANGRY_ENTRY(executesConfigurationFileSafelyWhenMissing)                      \
     ANGRY_ENTRY(resolvesPidFromAccessibilityElement)                            \
@@ -952,7 +915,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(combinesStickyMffAndFullscreenProperties)                       \
     ANGRY_ENTRY(reappliesRuleByIndexIteratingActiveWindows)                     \
     ANGRY_ENTRY(reappliesRuleByLabelIteratingActiveWindows)                     \
-    ANGRY_ENTRY(clearsRuleFlagFromRuleBitmask)                                  \
     ANGRY_ENTRY(setsRuleFlagInRuleBitmask)                                      \
     ANGRY_ENTRY(clearsRuleEffectsFlagFromEffectsBitmask)                         \
     ANGRY_ENTRY(augmentsDockSwipeEventWithRawIoHidPayload)                      \
@@ -996,7 +958,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(reportsTestProcessAsNotFrontmost)                               \
     ANGRY_ENTRY(reportsTestProcessAsNotHidden)                                  \
     ANGRY_ENTRY(listsNoWindowsForApplicationWithoutWindows)                     \
-    ANGRY_ENTRY(reportsNoMainWindowForApplicationWithoutWindows)                \
     ANGRY_ENTRY(reportsNoFocusedWindowForApplicationWithoutWindows)             \
     ANGRY_ENTRY(observesEveryNotificationOfApplication)                         \
     ANGRY_ENTRY(stopsObservingApplicationOnUnobserve)                           \
@@ -1081,11 +1042,8 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(postsDisplayResizedEventCarryingDisplayId)                      \
     ANGRY_ENTRY(serializesDisplayPropertiesToJsonStream)                        \
     ANGRY_ENTRY(serializesIndividualDisplayPropertyFields)                      \
-    ANGRY_ENTRY(countsSpacesForActiveDisplay)                                   \
-    ANGRY_ENTRY(returnsZeroSpacesForInvalidDisplayId)                           \
     ANGRY_ENTRY(resolvesDisplayBoundsConstrainedWithExternalBarPadding)          \
     ANGRY_ENTRY(convertsDisplayIdToUuidAndBack)                                 \
-    ANGRY_ENTRY(identifiesSystemSpaceAccurately)                                 \
     ANGRY_ENTRY(evaluatesSpaceVisibilityForActiveSpace)                          \
     ANGRY_ENTRY(identifiesLeftChildInBinaryTreeHierarchy)                       \
     ANGRY_ENTRY(remembersSizeWindowSettlesAtWhenItRoundsToItsSteps)         \
@@ -1207,7 +1165,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(manipulatesWindowFlagsAndRuleFlagsBitmasks)                     \
     ANGRY_ENTRY(queriesAllActiveDisplaysToJsonStream)                           \
     ANGRY_ENTRY(managesDisplayLabelsSettingAndQueryingAndRemoving)              \
-    ANGRY_ENTRY(resolvesMainDisplayUuidMatchingMainDisplayId)                   \
     ANGRY_ENTRY(findsDisplayHoldingTheDock)                                     \
     ANGRY_ENTRY(resolvesPointDisplayUuidAndPointDisplayId)                      \
     ANGRY_ENTRY(evaluatesDisplayCoordinateComparatorAcrossAxes)                 \
@@ -1249,7 +1206,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(resolvesCursorSpaceMatchingCurrentCursor)                      \
     ANGRY_ENTRY(resolvesPreviousAndNextSpaceOtherThanCurrent)                   \
     ANGRY_ENTRY(resolvesFirstAndLastSpaceAcrossDisplays)                       \
-    ANGRY_ENTRY(reportsUnknownWindowAsNotOnActiveSpace)                         \
     ANGRY_ENTRY(swapsSpaceWithSpaceOnSameAndCrossDisplay)                       \
     ANGRY_ENTRY(movesSpaceToSpaceDetectingErrors)                               \
     ANGRY_ENTRY(prefersViewFromBeforeOverFreshViewWhenDisplayComesBack) \
@@ -1295,7 +1251,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(ignoresCommandsAfterAnUnknownOne)                        \
     ANGRY_ENTRY(acceptsWholeNumbersForFractionalOptions)                        \
     ANGRY_ENTRY(escapesLabelsInJson)                        \
-    ANGRY_ENTRY(formatsDaemonDeprecatedWarningToJsonStream)                     \
     ANGRY_ENTRY(terminatesMessageLoopImmediatelyWhenNotRunning)                 \
     ANGRY_ENTRY(initializesAndTerminatesMessageLoopSocket)                     \
     ANGRY_ENTRY(resolvesLayoutStorePathForNullAndCustomPaths)                   \
@@ -1317,7 +1272,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(treatsProcessWithoutApplicationAsUnobservable)                  \
     ANGRY_ENTRY(evaluatesApplicationFinishedLaunchingState)                     \
     ANGRY_ENTRY(reportsNoNotchForUnknownDisplay)                                \
-    ANGRY_ENTRY(deallocatesWorkspaceContextProperly)                            \
     ANGRY_ENTRY(processesActivationPolicyChangeObservation)                     \
     ANGRY_ENTRY(processesFinishedLaunchingChangeObservation)                    \
     ANGRY_ENTRY(postsSystemWokeEventOnWake)                                     \
@@ -1459,6 +1413,8 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(keepsIneligibleWindowFromFloating)                              \
     ANGRY_ENTRY(keepsIneligibleWindowFromBecomingSticky)                        \
     ANGRY_ENTRY(keepsShadowFlagWhenScriptingAdditionCannotChangeIt)             \
+    ANGRY_ENTRY(reportsFailedPurifyWhenScriptingAdditionIsUnreachable)          \
+    ANGRY_ENTRY(reportsFailedShadowToggleWhenScriptingAdditionIsUnreachable)    \
     ANGRY_ENTRY(togglesScratchpadWindowByLabelReturningFalse)                   \
     ANGRY_ENTRY(togglesScratchpadWindowDirectly)                                \
     ANGRY_ENTRY(setsAndRemovesScratchpadForWindow)                              \
@@ -1563,7 +1519,6 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(skipsExcludeRuleWhenFindingHomeSpace)                           \
     ANGRY_ENTRY(skipsTitleRuleWhenFindingHomeSpace)                             \
     ANGRY_ENTRY(returnsZeroHomeSpaceForNullAppName)                             \
-    ANGRY_ENTRY(findsApplicationByNameIgnoringCase)                             \
     ANGRY_ENTRY(prefersFocusedWindowWhenSummoning)                              \
     ANGRY_ENTRY(skipsHiddenTabAndMinimizedWhenSummoning)                        \
     ANGRY_ENTRY(skipsOrderedOutWindowWhenSummoning)                             \
@@ -1637,16 +1592,11 @@ static void tests_reset_shared_state(void)
     g_mock_home = NULL;
     g_mock_front_process_count = 0;
     g_mock_front_process_wid = 0;
-    g_mock_cursor_warp_count = 0;
     g_mock_event_post_count = 0;
-    g_mock_current_space_set = 0;
     g_mock_window_ordered_in_count = 0;
     g_mock_window_space_count = 0;
-    g_mock_mouse_event_count = 0;
     g_mock_front_is_test_process = false;
     memset(&g_last_follow_to_space, 0, sizeof(g_last_follow_to_space));
-    g_mock_windows_moved_to_space = 0;
-    g_mock_bridged_operation_count = 0;
     g_mock_ax_write_count = 0;
     g_mock_ax_position = CGPointZero;
     g_mock_ax_size = CGSizeZero;

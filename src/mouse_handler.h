@@ -1,15 +1,6 @@
 #ifndef MOUSE_H
 #define MOUSE_H
 
-#define MOUSE_EVENT_MASK_FFM (1 << kCGEventMouseMoved) | \
-                             (1 << kCGEventLeftMouseDown) | \
-                             (1 << kCGEventLeftMouseUp) | \
-                             (1 << kCGEventLeftMouseDragged) | \
-                             (1 << kCGEventRightMouseDown) | \
-                             (1 << kCGEventRightMouseUp) | \
-                             (1 << kCGEventRightMouseDragged) | \
-                             (1 << /* kCGSEventDockControl */ 30)
-
 #define MOUSE_EVENT_MASK     (1 << kCGEventLeftMouseDown) | \
                              (1 << kCGEventLeftMouseUp) | \
                              (1 << kCGEventLeftMouseDragged) | \
@@ -17,6 +8,8 @@
                              (1 << kCGEventRightMouseUp) | \
                              (1 << kCGEventRightMouseDragged) | \
                              (1 << /* kCGSEventDockControl */ 30)
+
+#define MOUSE_EVENT_MASK_FFM (MOUSE_EVENT_MASK) | (1 << kCGEventMouseMoved)
 
 // NOTE: only asked for while mouse_scroll_modifier is set, so that scrolling does not pass through yabai otherwise.
 #define MOUSE_EVENT_MASK_SCROLL (1 << kCGEventScrollWheel)

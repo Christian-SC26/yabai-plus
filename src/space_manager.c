@@ -16,7 +16,7 @@ bool space_manager_query_space(FILE *rsp, uint64_t sid, uint64_t flags)
 {
     TIME_FUNCTION;
 
-    struct view *view = space_manager_query_view(&g_space_manager, sid);
+    struct view *view = space_manager_find_view(&g_space_manager, sid);
     if (!view) return false;
 
     view_serialize(rsp, view, flags);
@@ -34,7 +34,7 @@ bool space_manager_query_spaces_for_window(FILE *rsp, struct window *window, uin
 
     fprintf(rsp, "[");
     for (int i = 0; i < space_count; ++i) {
-        struct view *view = space_manager_query_view(&g_space_manager, space_list[i]);
+        struct view *view = space_manager_find_view(&g_space_manager, space_list[i]);
         if (!view) continue;
 
         view_serialize(rsp, view, flags);
@@ -55,7 +55,7 @@ bool space_manager_query_spaces_for_display(FILE *rsp, uint32_t did, uint64_t fl
 
     fprintf(rsp, "[");
     for (int i = 0; i < space_count; ++i) {
-        struct view *view = space_manager_query_view(&g_space_manager, space_list[i]);
+        struct view *view = space_manager_find_view(&g_space_manager, space_list[i]);
         if (!view) continue;
 
         view_serialize(rsp, view, flags);
@@ -81,7 +81,7 @@ bool space_manager_query_spaces_for_displays(FILE *rsp, uint64_t flags)
         if (!space_list) continue;
 
         for (int j = 0; j < space_count; ++j) {
-            struct view *view = space_manager_query_view(&g_space_manager, space_list[j]);
+            struct view *view = space_manager_find_view(&g_space_manager, space_list[j]);
             if (!view) continue;
 
             view_serialize(rsp, view, flags);
@@ -93,12 +93,6 @@ bool space_manager_query_spaces_for_displays(FILE *rsp, uint64_t flags)
     fprintf(rsp, "\n");
 
     return true;
-}
-
-struct view *space_manager_query_view(struct space_manager *sm, uint64_t sid)
-{
-    if (sm->did_begin) return space_manager_find_view(sm, sid);
-    return table_find(&sm->view, &sid);
 }
 
 struct view *space_manager_find_view(struct space_manager *sm, uint64_t sid)
@@ -1134,7 +1128,6 @@ bool space_manager_focus_space_using_gesture(uint32_t new_did, uint64_t new_sid)
     prev_gesture_sid = last_gesture_sid;
     last_gesture_sid = new_sid;
     last_gesture_time = now;
-    __atomic_store_n(&__last_space_change_time, now, __ATOMIC_RELEASE);
 
     int cur_index = space_manager_mission_control_index(display_space_id(new_did));
     int new_index = space_manager_mission_control_index(new_sid);
@@ -1167,62 +1160,42 @@ bool space_manager_focus_space_using_gesture(uint32_t new_did, uint64_t new_sid)
         is_right = !is_right;
     }
 
-    if (iss_requires_event_augmentation()) {
-        const double progress = is_right ? -0.000016 : 0.000016;
-        const double modern_vel = is_right ? -9999.0 : 9999.0;
-        const int phases[3] = { /* Began */ 1, /* Changed */ 2, /* Ended */ 4 };
+    const double progress = is_right ? -0.000016 : 0.000016;
+    const double modern_vel = is_right ? -9999.0 : 9999.0;
+    const int phases[3] = { /* Began */ 1, /* Changed */ 2, /* Ended */ 4 };
 
-        //
-        // NOTE: Post the steps back to back. A pause between them lets the Dock drop
-        // a step of a multi-space jump (e.g. 4 -> 1 ending up on space 2).
-        //
+    //
+    // NOTE: Post the steps back to back. A pause between them lets the Dock drop
+    // a step of a multi-space jump (e.g. 4 -> 1 ending up on space 2).
+    //
 
-        for (int i = 0; i < count; ++i) {
-            for (int p = 0; p < 3; ++p) {
-                int phase = phases[p];
-                CGEventRef ev = CGEventCreate(NULL);
-                if (!ev) continue;
+    for (int i = 0; i < count; ++i) {
+        for (int p = 0; p < 3; ++p) {
+            int phase = phases[p];
+            CGEventRef ev = CGEventCreate(NULL);
+            if (!ev) continue;
 
-                CGEventSetIntegerValueField(ev, /* kCGSEventTypeField            */  55, /* kCGSEventDockControl       */ 30);
-                CGEventSetIntegerValueField(ev, /* kCGEventGestureHIDType        */ 110, /* kIOHIDEventTypeDockSwipe   */ 23);
-                CGEventSetIntegerValueField(ev, /* kCGEventGesturePhase          */ 132, phase);
-                CGEventSetDoubleValueField(ev,  /* kCGEventGestureSwipeProgress  */ 124, progress);
-                CGEventSetIntegerValueField(ev, /* kCGEventGestureSwipeMotion    */ 123, /* kCGGestureMotionHorizontal */  1);
-                CGEventSetIntegerValueField(ev, /* kCGEventGesturePhaseAlias     */ 134, phase);
-                CGEventSetDoubleValueField(ev,  /* kCGEventGestureZoomDeltaY     */ 138, 3.0);
-                CGEventSetDoubleValueField(ev,  /* kCGEventSourceUnixPIDAlias    */ 169, (double)mach_absolute_time());
-                CGEventSetDoubleValueField(ev,  /* kCGEventGestureSwipePositionX */ 125, 0.1);
+            CGEventSetIntegerValueField(ev, /* kCGSEventTypeField            */  55, /* kCGSEventDockControl       */ 30);
+            CGEventSetIntegerValueField(ev, /* kCGEventGestureHIDType        */ 110, /* kIOHIDEventTypeDockSwipe   */ 23);
+            CGEventSetIntegerValueField(ev, /* kCGEventGesturePhase          */ 132, phase);
+            CGEventSetDoubleValueField(ev,  /* kCGEventGestureSwipeProgress  */ 124, progress);
+            CGEventSetIntegerValueField(ev, /* kCGEventGestureSwipeMotion    */ 123, /* kCGGestureMotionHorizontal */  1);
+            CGEventSetIntegerValueField(ev, /* kCGEventGesturePhaseAlias     */ 134, phase);
+            CGEventSetDoubleValueField(ev,  /* kCGEventGestureZoomDeltaY     */ 138, 3.0);
+            CGEventSetDoubleValueField(ev,  /* kCGEventSourceUnixPIDAlias    */ 169, (double)mach_absolute_time());
+            CGEventSetDoubleValueField(ev,  /* kCGEventGestureSwipePositionX */ 125, 0.1);
 
-                if (phase == 4) {
-                    CGEventSetDoubleValueField(ev, /* kCGEventGestureSwipeVelocityX */ 129, modern_vel);
-                }
-
-                CGEventRef augmented = iss_augment_dock_swipe_event(ev);
-                CFRelease(ev);
-                if (!augmented) continue;
-
-                CGEventPost(kCGSessionEventTap, augmented);
-                CFRelease(augmented);
+            if (phase == 4) {
+                CGEventSetDoubleValueField(ev, /* kCGEventGestureSwipeVelocityX */ 129, modern_vel);
             }
-        }
-    } else {
-        CGEventRef event_dock_control = CGEventCreate(NULL);
-        if (!event_dock_control) return false;
 
-        float sign = is_right ? 1.0 : -1.0;
-        CGEventSetIntegerValueField(event_dock_control, /* kCGSEventTypeField            */  55, /* kCGSEventDockControl       */ 30);
-        CGEventSetIntegerValueField(event_dock_control, /* kCGEventGestureHIDType        */ 110, /* kIOHIDEventTypeDockSwipe   */ 23);
-        CGEventSetIntegerValueField(event_dock_control, /* kCGEventGestureSwipeMotion    */ 123, /* kCGGestureMotionHorizontal */  1);
-        CGEventSetDoubleValueField(event_dock_control,  /* kCGEventGestureSwipeProgress  */ 124, sign);
-        CGEventSetDoubleValueField(event_dock_control,  /* kCGEventGestureSwipeVelocityX */ 129, sign * 9999.0);
+            CGEventRef augmented = iss_augment_dock_swipe_event(ev);
+            CFRelease(ev);
+            if (!augmented) continue;
 
-        for (int i = 0; i < count; ++i) {
-            CGEventSetIntegerValueField(event_dock_control, /* kCGEventGesturePhase */ 132, /* kCGSGesturePhaseBegan */ 1);
-            CGEventPost(kCGSessionEventTap, event_dock_control);
-            CGEventSetIntegerValueField(event_dock_control, /* kCGEventGesturePhase */ 132, /* kCGSGesturePhaseEnded */ 4);
-            CGEventPost(kCGSessionEventTap, event_dock_control);
+            CGEventPost(kCGSessionEventTap, augmented);
+            CFRelease(augmented);
         }
-        CFRelease(event_dock_control);
     }
 
     if (focus_display) {
@@ -1251,7 +1224,6 @@ static enum space_op_error space_manager_focus_space_internal(uint64_t sid, bool
     if (cur_did == new_did && display_space_id(new_did) == sid) return SPACE_OP_ERROR_SAME_SPACE;
 
     uint64_t now = read_os_timer();
-    __atomic_store_n(&__last_space_change_time, now, __ATOMIC_RELEASE);
     if (by_user) {
         __atomic_store_n(&g_mission_control_user_space_focus_time, now, __ATOMIC_RELEASE);
     }
@@ -1259,8 +1231,7 @@ static enum space_op_error space_manager_focus_space_internal(uint64_t sid, bool
         __atomic_store_n(&__last_empty_space_focus_time, now, __ATOMIC_RELEASE);
     }
 
-    bool disable_sa = getenv("YABAI_DISABLE_SA") != NULL || getenv("YABAI_SIMULATE_SIP_ON") != NULL;
-    if (!disable_sa && scripting_addition_focus_space(sid, g_space_manager.space_animation_duration, g_space_manager.space_animation)) {
+    if (scripting_addition_focus_space(sid, g_space_manager.space_animation_duration, g_space_manager.space_animation)) {
         if (cur_did != new_did) {
             display_manager_focus_display(new_did, sid);
         }
@@ -1302,13 +1273,11 @@ enum space_op_error space_manager_switch_space(uint64_t sid)
         return result;
     }
 
-    __atomic_store_n(&__last_space_change_time, read_os_timer(), __ATOMIC_RELEASE);
     if (!window_manager_find_window_on_space_by_rank_filtering_window(&g_window_manager, sid, 1, 0)) {
         __atomic_store_n(&__last_empty_space_focus_time, read_os_timer(), __ATOMIC_RELEASE);
     }
 
-    bool disable_sa = getenv("YABAI_DISABLE_SA") != NULL || getenv("YABAI_SIMULATE_SIP_ON") != NULL;
-    if (!disable_sa && scripting_addition_focus_space(sid, g_space_manager.space_animation_duration, g_space_manager.space_animation)) {
+    if (scripting_addition_focus_space(sid, g_space_manager.space_animation_duration, g_space_manager.space_animation)) {
         return SPACE_OP_ERROR_SUCCESS;
     }
 
@@ -1344,23 +1313,6 @@ enum space_op_error space_manager_add_space(uint64_t sid)
     if (!sid)     return SPACE_OP_ERROR_MISSING_SRC;
 
     return scripting_addition_create_space(sid) ? SPACE_OP_ERROR_SUCCESS : SPACE_OP_ERROR_SCRIPTING_ADDITION;
-}
-
-void space_manager_assign_process_to_space(pid_t pid, uint64_t sid)
-{
-    SLSProcessAssignToSpace(g_connection, pid, sid);
-}
-
-void space_manager_assign_process_to_all_spaces(pid_t pid)
-{
-    SLSProcessAssignToAllSpaces(g_connection, pid);
-}
-
-bool space_manager_is_window_on_active_space(struct window *window)
-{
-    uint64_t sid = space_manager_active_space();
-    bool result = space_manager_is_window_on_space(sid, window);
-    return result;
 }
 
 bool space_manager_is_window_on_space(uint64_t sid, struct window *window)
@@ -1596,5 +1548,4 @@ void space_manager_begin(struct space_manager *sm)
 
     sm->current_space_id = space_manager_active_space();
     sm->last_space_id = sm->current_space_id;
-    sm->did_begin = true;
 }

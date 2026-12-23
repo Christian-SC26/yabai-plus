@@ -25,24 +25,6 @@ static inline void init_test_display_list(struct test_area display_list[3])
     display_list[2].area_max = area_max_point(display_list[2].area);
 }
 
-TEST_FUNC(display_area_is_in_direction,
-{
-    struct test_area display_list[3];
-    init_test_display_list(display_list);
-
-    bool t1 = area_is_in_direction(&display_list[0].area, display_list[0].area_max, &display_list[1].area, display_list[1].area_max, DIR_WEST);
-    TEST_CHECK(t1, true);
-
-    bool t2 = area_is_in_direction(&display_list[0].area, display_list[0].area_max, &display_list[1].area, display_list[1].area_max, DIR_EAST);
-    TEST_CHECK(t2, false);
-
-    bool t3 = area_is_in_direction(&display_list[0].area, display_list[0].area_max, &display_list[2].area, display_list[2].area_max, DIR_WEST);
-    TEST_CHECK(t3, false);
-
-    bool t4 = area_is_in_direction(&display_list[0].area, display_list[0].area_max, &display_list[2].area, display_list[2].area_max, DIR_EAST);
-    TEST_CHECK(t4, true);
-});
-
 static inline int closest_display_in_direction(struct test_area *display_list, int display_count, int source, int direction)
 {
     int best_index    = -1;
@@ -62,28 +44,3 @@ static inline int closest_display_in_direction(struct test_area *display_list, i
 
     return best_index;
 }
-
-TEST_FUNC(closest_display_in_direction,
-{
-    int best_index;
-    struct test_area display_list[3];
-    init_test_display_list(display_list);
-
-    best_index = closest_display_in_direction(display_list, array_count(display_list), 0, DIR_WEST);
-    TEST_CHECK(best_index, 1);
-
-    best_index = closest_display_in_direction(display_list, array_count(display_list), 1, DIR_WEST);
-    TEST_CHECK(best_index, -1);
-
-    best_index = closest_display_in_direction(display_list, array_count(display_list), 2, DIR_WEST);
-    TEST_CHECK(best_index, 0);
-
-    best_index = closest_display_in_direction(display_list, array_count(display_list), 0, DIR_EAST);
-    TEST_CHECK(best_index, 2);
-
-    best_index = closest_display_in_direction(display_list, array_count(display_list), 1, DIR_EAST);
-    TEST_CHECK(best_index, 0);
-
-    best_index = closest_display_in_direction(display_list, array_count(display_list), 2, DIR_EAST);
-    TEST_CHECK(best_index, -1);
-});

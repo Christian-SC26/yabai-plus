@@ -2,7 +2,6 @@
 #define APPLICATION_H
 
 #define OBSERVER_CALLBACK(name) void name(AXObserverRef observer, AXUIElementRef element, CFStringRef notification, void *context)
-typedef OBSERVER_CALLBACK(observer_callback);
 
 #define AX_APPLICATION_WINDOW_CREATED_INDEX       0
 #define AX_APPLICATION_WINDOW_FOCUSED_INDEX       1
@@ -99,7 +98,6 @@ struct application
 CGImageRef application_icon(struct application *application);
 bool application_is_frontmost(struct application *application);
 bool application_is_hidden(struct application *application);
-uint32_t application_main_window(struct application *application);
 uint32_t application_focused_window(struct application *application);
 CFArrayRef application_window_list(struct application *application);
 bool application_observe(struct application *application);

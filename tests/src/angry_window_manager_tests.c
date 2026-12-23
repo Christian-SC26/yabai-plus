@@ -1387,18 +1387,6 @@ ANGRY_TEST(keepsTiledWindowBelowInEveryMode)
                      window_manager_auto_layer(&focused, &win, true) == LAYER_BELOW);
 }
 
-ANGRY_TEST(findsApplicationByNameIgnoringCase)
-{
-    struct application app = { .pid = 9610, .name = "Ghostty" };
-    window_manager_add_application(&g_window_manager, &app);
-    struct application *lower = window_manager_find_application_by_name(&g_window_manager, "ghostty");
-    struct application *prefix = window_manager_find_application_by_name(&g_window_manager, "Ghost");
-    window_manager_remove_application(&g_window_manager, app.pid);
-    ANGRY_ASSERT_ALL("expected an exact, case-insensitive application name match",
-                     lower == &app,
-                     prefix == NULL);
-}
-
 ANGRY_TEST(prefersFocusedWindowWhenSummoning)
 {
     struct application app = { .pid = 9611, .name = "Ghostty" };
@@ -1851,10 +1839,10 @@ ANGRY_TEST(clearsRealFullscreenRuleWhenOffRuleIsRemoved)
 ANGRY_TEST(keepsLibraryValidatedAppsFromRealFullscreen)
 {
     ANGRY_ASSERT_ALL("expected library-validation and restrict to refuse the payload unless AMFI is out of the way",
-                     !rfs_signing_allows_payload(kSecCodeSignatureLibraryValidation, false),
-                     !rfs_signing_allows_payload(kSecCodeSignatureRestrict | kSecCodeSignatureRuntime, false),
-                     rfs_signing_allows_payload(kSecCodeSignatureLibraryValidation, true),
-                     rfs_signing_allows_payload(kSecCodeSignatureRuntime, false));
+                     rfs_classify_signing(kSecCodeSignatureLibraryValidation, false, false, NULL) == RFS_CHECK_NEEDS_AMFI_BYPASS,
+                     rfs_classify_signing(kSecCodeSignatureRestrict | kSecCodeSignatureRuntime, false, false, NULL) == RFS_CHECK_NEEDS_AMFI_BYPASS,
+                     rfs_classify_signing(kSecCodeSignatureLibraryValidation, false, true, NULL) == RFS_CHECK_OK,
+                     rfs_classify_signing(kSecCodeSignatureRuntime, false, false, NULL) == RFS_CHECK_OK);
 }
 
 ANGRY_TEST(parsesRealFullscreenRuleOptions)

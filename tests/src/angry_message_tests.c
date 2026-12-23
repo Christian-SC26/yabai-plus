@@ -436,14 +436,6 @@ ANGRY_TEST(formatsDaemonFailureMessageToJsonStream) {
     ANGRY_ASSERT(strstr(buf, "test error 42"), "daemon_fail failed formatting message");
 }
 
-ANGRY_TEST(formatsDaemonDeprecatedWarningToJsonStream) {
-    char buf[512] = {0};
-    FILE *f = fmemopen(buf, sizeof(buf), "w");
-    daemon_deprecated(f, "old command '%s'\n", "opt");
-    fclose(f);
-    ANGRY_ASSERT(strstr(buf, "deprecation warning: old command 'opt'"), "daemon_deprecated failed formatting");
-}
-
 ANGRY_TEST(terminatesMessageLoopImmediatelyWhenNotRunning) {
     g_message_loop.is_running = false;
     void *res = message_loop_run(NULL);

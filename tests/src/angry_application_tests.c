@@ -48,17 +48,6 @@ ANGRY_TEST(listsNoWindowsForApplicationWithoutWindows) {
     ANGRY_ASSERT(count == 0, "expected no windows for the test process");
 }
 
-ANGRY_TEST(reportsNoMainWindowForApplicationWithoutWindows) {
-    pid_t pid = getpid();
-    ProcessSerialNumber psn = {0};
-    GetProcessForPID(pid, &psn);
-    struct process proc = { .pid = pid, .psn = psn, .name = "yabai_tests" };
-    struct application *app = application_create(&proc);
-    uint32_t wid = application_main_window(app);
-    application_destroy(app);
-    ANGRY_ASSERT(wid == 0, "expected no main window for the test process");
-}
-
 ANGRY_TEST(reportsNoFocusedWindowForApplicationWithoutWindows) {
     pid_t pid = getpid();
     ProcessSerialNumber psn = {0};

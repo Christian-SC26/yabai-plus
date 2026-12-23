@@ -157,12 +157,6 @@ static inline bool configure_settings_and_acquire_lock(void)
     CGEnableEventStateCombining(false);
     mouse_state_init(&g_mouse_state);
 
-#if 0
-    hook_nsobject_autorelease();
-    hook_autoreleasepool_drain();
-    hook_autoreleasepool_release();
-#endif
-
     int handle = open(g_lock_file, O_CREAT | O_WRONLY | O_CLOEXEC, 0600);
     if (handle == -1) {
         error("yabai-plus: could not create lock-file! abort..\n");

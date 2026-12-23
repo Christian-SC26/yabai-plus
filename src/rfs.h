@@ -59,8 +59,7 @@ enum rfs_check_status
 {
     RFS_CHECK_OK,
     RFS_CHECK_NEEDS_AMFI_BYPASS,
-    RFS_CHECK_ROSETTA,
-    RFS_CHECK_NOT_A_BUNDLE
+    RFS_CHECK_ROSETTA
 };
 
 struct rfs_options
@@ -85,7 +84,6 @@ extern enum rfs_new_window g_rfs_new_window;
 
 int rfs_bar_from_string(char *value);
 char *rfs_bar_to_string(int bar);
-bool rfs_signing_allows_payload(uint32_t flags, bool amfi_bypass);
 enum rfs_check_status rfs_classify_signing(uint32_t flags, bool is_rosetta, bool amfi_bypass, bool *has_library_validation);
 int rfs_check_stream(FILE *out, FILE *err, const char *target);
 int rfs_check(const char *target);

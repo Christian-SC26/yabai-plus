@@ -308,11 +308,6 @@ ANGRY_TEST(resolvesFirstAndLastSpaceAcrossDisplays) {
                      last > 0);
 }
 
-ANGRY_TEST(reportsUnknownWindowAsNotOnActiveSpace) {
-    struct window win = { .id = 0x7FFFFFF0 };
-    ANGRY_ASSERT(!space_manager_is_window_on_active_space(&win), "expected a window that does not exist to be on no space");
-}
-
 ANGRY_TEST(swapsSpaceWithSpaceOnSameAndCrossDisplay) {
     uint64_t sid = space_manager_active_space();
     enum space_op_error err_same = space_manager_swap_space_with_space(sid, sid);

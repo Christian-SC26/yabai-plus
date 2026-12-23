@@ -45,13 +45,6 @@ ANGRY_TEST(reportsNoNotchForUnknownDisplay)
     ANGRY_ASSERT(workspace_display_notch_height(999999) == 0, "expected a display that does not exist to have no notch");
 }
 
-ANGRY_TEST(deallocatesWorkspaceContextProperly)
-{
-    workspace_context *ctx = [[workspace_context alloc] init];
-    [ctx release];
-    ANGRY_ASSERT(ctx != nil, "expected workspace_context allocation and deallocation to succeed");
-}
-
 ANGRY_TEST(processesActivationPolicyChangeObservation)
 {
     struct process proc = { .pid = 101, .policy = NSApplicationActivationPolicyProhibited, .terminated = false, .name = "test_proc" };

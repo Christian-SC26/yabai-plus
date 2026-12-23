@@ -415,36 +415,3 @@ CGEventRef iss_augment_dock_swipe_event(CGEventRef event) {
 
     return result;
 }
-
-bool iss_requires_event_augmentation(void) {
-    static int cached_result = -1;
-    if (cached_result != -1) {
-        return cached_result;
-    }
-
-    const char *force_override = getenv("YABAI_FORCE_EVENT_AUGMENTATION");
-    if (!force_override) {
-        force_override = getenv("ISS_FORCE_EVENT_AUGMENTATION");
-    }
-    if (force_override) {
-        cached_result = (strcmp(force_override, "1") == 0) ? 1 : 0;
-        return cached_result;
-    }
-
-    char version[32];
-    size_t size = sizeof(version);
-    if (sysctlbyname("kern.osproductversion", version, &size, NULL, 0) != 0) {
-        cached_result = 0;
-        return false;
-    }
-
-    int major = 0, minor = 0, patch = 0;
-    int matched = sscanf(version, "%d.%d.%d", &major, &minor, &patch);
-    if (matched < 1) {
-        cached_result = 0;
-        return false;
-    }
-
-    cached_result = (major >= 27) ? 1 : 0;
-    return cached_result;
-}

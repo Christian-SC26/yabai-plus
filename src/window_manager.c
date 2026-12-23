@@ -843,15 +843,6 @@ bool window_manager_set_window_layer(struct window *window, int layer)
     return window_manager_apply_window_layer(&g_window_manager, window, layer);
 }
 
-struct application *window_manager_find_application_by_name(struct window_manager *wm, const char *name)
-{
-    table_for (struct application *application, wm->application, {
-        if (application->name && strcasecmp(application->name, name) == 0) return application;
-    })
-
-    return NULL;
-}
-
 static inline bool window_manager_is_summon_candidate(struct window *window, struct application *application)
 {
     if (!window ||

@@ -38,7 +38,6 @@ struct space_manager
     struct table view;
     uint64_t current_space_id;
     uint64_t last_space_id;
-    bool did_begin;
     enum view_type layout;
     int top_padding;
     int bottom_padding;
@@ -63,7 +62,6 @@ struct space_manager
     enum space_gesture_natural_scrolling gesture_natural_scrolling;
 };
 
-extern volatile uint64_t __last_space_change_time;
 extern volatile uint64_t __last_empty_space_focus_time;
 
 enum space_op_error
@@ -84,12 +82,10 @@ bool space_manager_query_space(FILE *rsp, uint64_t sid, uint64_t flags);
 bool space_manager_query_spaces_for_window(FILE *rsp, struct window *window, uint64_t flags);
 bool space_manager_query_spaces_for_display(FILE *rsp, uint32_t did, uint64_t flags);
 bool space_manager_query_spaces_for_displays(FILE *rsp, uint64_t flags);
-struct view *space_manager_query_view(struct space_manager *sm, uint64_t sid);
 struct view *space_manager_find_view(struct space_manager *sm, uint64_t sid);
 void space_manager_refresh_view(struct space_manager *sm, uint64_t sid);
 void space_manager_update_stack_indicators(struct space_manager *sm);
 void space_manager_mark_view_invalid(struct space_manager *sm,  uint64_t sid);
-void space_manager_mark_view_dirty(struct space_manager *sm,  uint64_t sid);
 void space_manager_untile_window(struct view *view, struct window *window);
 struct view *space_manager_tile_window_on_space_with_insertion_point(struct space_manager *sm, struct window *window, uint64_t sid, uint32_t insertion_point);
 void space_manager_check_size_limits(struct space_manager *sm, uint32_t wid, int attempt);
@@ -142,9 +138,6 @@ enum space_op_error space_manager_move_space_to_space(uint64_t acting_sid, uint6
 enum space_op_error space_manager_move_space_to_display(struct space_manager *sm, uint64_t sid, uint32_t did);
 enum space_op_error space_manager_destroy_space(uint64_t sid);
 enum space_op_error space_manager_add_space(uint64_t sid);
-void space_manager_assign_process_to_space(pid_t pid, uint64_t sid);
-void space_manager_assign_process_to_all_spaces(pid_t pid);
-bool space_manager_is_window_on_active_space(struct window *window);
 bool space_manager_is_window_on_space(uint64_t sid, struct window *window);
 void space_manager_mark_spaces_invalid_for_display(struct space_manager *sm, uint32_t did);
 void space_manager_mark_spaces_invalid(struct space_manager *sm);

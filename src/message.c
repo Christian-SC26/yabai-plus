@@ -1,6 +1,6 @@
 static struct {
-    int sockfd;
     bool is_running;
+    int sockfd;
     pthread_t thread;
 } g_message_loop;
 
@@ -314,7 +314,6 @@ struct token
 enum token_type
 {
     TOKEN_TYPE_INVALID,
-    TOKEN_TYPE_UNKNOWN,
     TOKEN_TYPE_INT,
     TOKEN_TYPE_FLOAT,
     TOKEN_TYPE_U32,
@@ -479,10 +478,9 @@ static struct token_value token_to_value(struct token token)
             value.type = TOKEN_TYPE_U32;
         } else if (token_is_float(token, &value.float_value)) {
             value.type = TOKEN_TYPE_FLOAT;
-        } else if ((value.string_value = token.text)) {
-            value.type = TOKEN_TYPE_STRING;
         } else {
-            value.type = TOKEN_TYPE_UNKNOWN;
+            value.string_value = token.text;
+            value.type = TOKEN_TYPE_STRING;
         }
     }
 
@@ -526,17 +524,6 @@ static inline void daemon_fail(FILE *rsp, char *fmt, ...)
     va_list ap;
     va_start(ap, fmt);
     fprintf(rsp, FAILURE_MESSAGE);
-    vfprintf(rsp, fmt, ap);
-    va_end(ap);
-}
-
-__unused static inline void daemon_deprecated(FILE *rsp, char *fmt, ...)
-{
-    if (!rsp) return;
-
-    va_list ap;
-    va_start(ap, fmt);
-    fprintf(rsp, "deprecation warning: ");
     vfprintf(rsp, fmt, ap);
     va_end(ap);
 }

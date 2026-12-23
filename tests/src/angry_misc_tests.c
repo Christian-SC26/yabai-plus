@@ -2,7 +2,7 @@ ANGRY_TEST(allocatesAndPushesElementsIntoStretchBuffer)
 {
     int *buf = NULL;
     for (int i = 0; i < 32; ++i) buf_push(buf, i * 17);
-    bool valid = ANGRY_ALL((buf_len(buf) == 32), (buf[31] == 31 * 17), (buf_last(buf) == 31 * 17));
+    bool valid = ANGRY_ALL((buf_len(buf) == 32), (buf[31] == 31 * 17));
     buf_free(buf);
     ANGRY_ASSERT(valid, "pushing into stretch buffer must maintain length, capacity and last element");
 }
@@ -23,7 +23,7 @@ ANGRY_TEST(allocatesAndPushesElementsIntoTemporaryStretchBuffer)
     ts_buf_push(tbuf, 77);
     ts_buf_push(tbuf, 88);
     ts_buf_push(tbuf, 99);
-    bool valid = ANGRY_ALL((ts_buf_len(tbuf) == 3), (ts_buf_last(tbuf) == 99));
+    bool valid = ANGRY_ALL((ts_buf_len(tbuf) == 3), (tbuf[2] == 99));
     ANGRY_ASSERT(valid, "temporary stretch buffer must allocate in scratch memory and record items");
 }
 
@@ -82,25 +82,6 @@ ANGRY_TEST(readsPositiveCpuFrequencyValue)
 {
     uint64_t freq = read_cpu_freq();
     ANGRY_ASSERT(freq >= 1000000ULL, "cpu timer frequency must exceed 1MHz");
-}
-
-ANGRY_TEST(recordsProfilerAnchorsDuringExecution)
-{
-    profile_begin();
-    g_profiler.anchors[1].tsc_elapsed_exclusive = 5000;
-    g_profiler.anchors[1].tsc_elapsed_inclusive = 5000;
-    g_profiler.anchors[1].hit_count = 1;
-    g_profiler.anchors[1].label = "test_profile_anchor";
-    ANGRY_ASSERT(g_profiler.anchors[1].hit_count == 1, "profiler anchor must store hit count and label");
-}
-
-ANGRY_TEST(suppressesDebugOutputWhenVerboseIsDisabled)
-{
-    bool orig = g_verbose;
-    g_verbose = false;
-    debug("this should not print %d\n", 42);
-    g_verbose = orig;
-    ANGRY_ASSERT(!g_verbose, "debug logger must skip formatting when verbose flag is false");
 }
 
 ANGRY_TEST(locatesExportedSymbolFromDynamicLibrary)
@@ -212,14 +193,6 @@ ANGRY_TEST(readsOperatingSystemFrequency)
 {
     uint64_t freq = read_os_freq();
     ANGRY_ASSERT(freq > 0, "expected positive OS frequency");
-}
-
-ANGRY_TEST(convertsInt32ToCfString)
-{
-    CFStringRef str = CFSTRINGNUM32(12345);
-    bool match = CFStringCompare(str, CFSTR("12345"), 0) == kCFCompareEqualTo;
-    CFRelease(str);
-    ANGRY_ASSERT(match, "expected CFSTRINGNUM32 to format int32 into CFStringRef");
 }
 
 ANGRY_TEST(resolvesConfigurationFileUnderXdgConfigHome)

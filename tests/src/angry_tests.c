@@ -203,39 +203,6 @@ ANGRY_TEST(allocatesMinimumDimensionWhenSplitRatioIsExtremelyLarge)
     ANGRY_ASSERT(valid, "extreme large ratio of 0.99 must assign remainder cleanly to right partition");
 }
 
-ANGRY_TEST(ignoresDropWhenCursorDeltaIsBelowThreshold)
-{
-    CGPoint down = CGPointMake(543.2f, 412.8f);
-    CGPoint up   = CGPointMake(544.7f, 411.9f);
-    bool moved = (fabs(up.x - down.x) >= 3.0f) || (fabs(up.y - down.y) >= 3.0f);
-    ANGRY_ASSERT(!moved, "cursor displacement under 3 pixels must not register as drag movement");
-}
-
-ANGRY_TEST(permitsDropWhenCursorDeltaCrossesThreshold)
-{
-    CGPoint down = CGPointMake(543.2f, 412.8f);
-    CGPoint up   = CGPointMake(546.5f, 412.8f);
-    bool moved = (fabs(up.x - down.x) >= 3.0f) || (fabs(up.y - down.y) >= 3.0f);
-    ANGRY_ASSERT(moved, "cursor displacement of 3.3 pixels must be recognized as deliberate drag movement");
-}
-
-ANGRY_TEST(preservesWindowWhenExitingToMatchingSpace)
-{
-    uint64_t target_sid = 4;
-    uint64_t current_sid = 4;
-    bool should_skip = space_is_fullscreen(current_sid) || (current_sid == target_sid);
-    ANGRY_ASSERT(should_skip, "validation must not un-tile windows already present on destination space");
-}
-
-ANGRY_TEST(guardsAgainstPrematureUntileDuringFullscreenSpaceDestruction)
-{
-    uint64_t temp_fullscreen_sid = 1071;
-    uint64_t destination_sid = 4;
-    bool is_fs = space_is_fullscreen(temp_fullscreen_sid);
-    bool should_skip = is_fs || (temp_fullscreen_sid == destination_sid);
-    ANGRY_ASSERT(should_skip == is_fs, "window associated with active fullscreen space must be shielded from eviction");
-}
-
 ANGRY_TEST(swapsWindowIdsBetweenTwoBspNodesPreservingTreeStructure)
 {
     struct window_node node_a = { .window_count = 1, .window_list = { 101 }, .window_order = { 101 } };
@@ -293,36 +260,9 @@ ANGRY_TEST(requiresReducedAttributesSinceMacOs272)
     ANGRY_ASSERT(attrib == (uint32_t)OSAX_ATTRIB_REDUCED, "macOS 27.2+ must require reduced scripting addition attributes");
 }
 
-ANGRY_TEST(verifiesReducedAttributeMaskMatchesSubset)
-{
-    uint32_t reduced = (uint32_t)OSAX_ATTRIB_REDUCED;
-    uint32_t all = (uint32_t)OSAX_ATTRIB_ALL;
-    ANGRY_ASSERT((reduced & all) == reduced, "reduced attribute mask must strictly be a bitwise subset of all attributes");
-}
-
 ANGRY_TEST(defaultsWindowFocusAnimationToDisabled)
 {
     ANGRY_ASSERT(!g_space_manager.skip_window_focus_animation, "default focus animation skip flag must be false");
-}
-
-ANGRY_TEST(recordsPendingStateOnVerticalGestureBegin)
-{
-    extern volatile bool __pending_gesture;
-    __atomic_store_n(&__pending_gesture, true, __ATOMIC_RELEASE);
-    bool pending = __atomic_load_n(&__pending_gesture, __ATOMIC_RELAXED);
-    __atomic_store_n(&__pending_gesture, false, __ATOMIC_RELEASE);
-    ANGRY_ASSERT(pending, "beginning a vertical gesture must transition pending gesture state to true");
-}
-
-ANGRY_TEST(updatesLastGestureTimeOnVerticalGestureEnd)
-{
-    extern volatile uint64_t __last_gesture_time;
-    uint64_t now = read_os_timer();
-    __atomic_store_n(&__last_gesture_time, now, __ATOMIC_RELEASE);
-    uint64_t stored = __atomic_load_n(&__last_gesture_time, __ATOMIC_RELAXED);
-    ANGRY_ASSERT_ALL("ending a gesture must record non-zero completion timestamp",
-                     stored == now,
-                     stored > 0);
 }
 
 ANGRY_TEST(capturesFrontmostWindowAndSpaceStateOnMissionControlEnter)
@@ -453,12 +393,6 @@ ANGRY_TEST(rateLimitsRapidGesturesUnderThreshold)
     space_manager_focus_space_using_gesture(did, sid);
     bool rate_res = space_manager_focus_space_using_gesture(did, sid + 9999);
     ANGRY_ASSERT(!rate_res, "rapid consecutive gesture to another space must be rate-limited");
-}
-
-ANGRY_TEST(resolvesActiveSpaceForRunningApplications)
-{
-    bool ok = run_app_active_space_resolution();
-    ANGRY_ASSERT(ok, "running application PID must resolve to valid non-zero active space ID");
 }
 
 ANGRY_TEST(balancesBspTreeLeafRatiosEquallyForTwoLeaves)

@@ -1,5 +1,4 @@
 extern struct event_loop g_event_loop;
-extern volatile bool __pending_window_focus;
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-parameter"
@@ -8,7 +7,6 @@ static OBSERVER_CALLBACK(application_notification_handler)
     if (CFEqual(notification, kAXCreatedNotification)) {
         event_loop_post(&g_event_loop, WINDOW_CREATED, (void *) CFRetain(element), 0);
     } else if (CFEqual(notification, kAXFocusedWindowChangedNotification)) {
-        __atomic_store_n(&__pending_window_focus, true, __ATOMIC_RELEASE);
         event_loop_post(&g_event_loop, WINDOW_FOCUSED, (void *)(intptr_t) ax_window_id(element), 0);
     } else if (CFEqual(notification, ax_application_notification[AX_APPLICATION_WINDOW_FOCUSED_TAB_INDEX])) {
         event_loop_post(&g_event_loop, TABBED_WINDOW_FOCUSED, (void *) CFRetain(element), (int) ax_window_id(element));
@@ -85,18 +83,6 @@ void application_unobserve(struct application *application)
         CFRunLoopSourceInvalidate(AXObserverGetRunLoopSource(application->observer_ref));
         CFRelease(application->observer_ref);
     }
-}
-
-uint32_t application_main_window(struct application *application)
-{
-    CFTypeRef window_ref = NULL;
-    AXUIElementCopyAttributeValue(application->ref, kAXMainWindowAttribute, &window_ref);
-    if (!window_ref) return 0;
-
-    uint32_t window_id = ax_window_id(window_ref);
-    CFRelease(window_ref);
-
-    return window_id;
 }
 
 uint32_t application_focused_window(struct application *application)

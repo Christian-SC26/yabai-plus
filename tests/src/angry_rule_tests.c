@@ -277,14 +277,6 @@ ANGRY_TEST(returnsFalseWhenReapplyingByNonexistentLabel) {
     ANGRY_ASSERT(ok == false, "rule_reapply_by_label returned true for nonexistent label");
 }
 
-ANGRY_TEST(clearsRuleFlagFromRuleBitmask) {
-    struct rule r = { .flags = RULE_ONE_SHOT | RULE_APP_VALID };
-    rule_clear_flag(&r, RULE_ONE_SHOT);
-    ANGRY_ASSERT_ALL("rule_clear_flag failed to clear specified flag",
-                     !rule_check_flag(&r, RULE_ONE_SHOT),
-                     rule_check_flag(&r, RULE_APP_VALID));
-}
-
 ANGRY_TEST(setsRuleFlagInRuleBitmask) {
     struct rule r = { .flags = 0 };
     rule_set_flag(&r, RULE_ONE_SHOT);

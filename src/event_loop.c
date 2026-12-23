@@ -7,12 +7,9 @@ extern struct mouse_state g_mouse_state;
 extern enum mission_control_mode g_mission_control_mode;
 extern int g_connection;
 extern void *g_workspace_context;
-extern int g_layer_below_window_level;
-volatile bool __pending_window_focus;
 volatile bool __pending_gesture;
 volatile uint64_t __last_gesture_time;
 volatile uint64_t __last_cmd_tab_time;
-volatile uint64_t __last_space_change_time;
 volatile uint64_t __last_empty_space_focus_time;
 
 void update_window_notifications(void)
@@ -508,7 +505,6 @@ static void application_follow_to_space(uint64_t target_sid, ProcessSerialNumber
         } else {
             g_last_follow_to_space.target_sid = target_sid;
             g_last_follow_to_space.time = now;
-            __atomic_store_n(&__last_space_change_time, now, __ATOMIC_RELEASE);
 
             uint64_t last_cmd_tab_time = __atomic_load_n(&__last_cmd_tab_time, __ATOMIC_RELAXED);
             float dt = ((float) now - last_cmd_tab_time) * (1000.0f / (float)read_os_freq());
@@ -805,7 +801,6 @@ allow:
 
     window_did_receive_focus(&g_window_manager, &g_mouse_state, window);
     event_signal_push(SIGNAL_WINDOW_FOCUSED, window);
-    __atomic_store_n(&__pending_window_focus, false, __ATOMIC_RELEASE);
     window_manager_validate_and_check_for_windows_on_space(&g_space_manager, &g_window_manager, g_space_manager.current_space_id);
 }
 #pragma clang diagnostic pop
@@ -1283,7 +1278,6 @@ static void tabbed_window_demote(struct window *window)
 
 static EVENT_HANDLER(WINDOW_FOCUSED)
 {
-    __atomic_store_n(&__pending_window_focus, false, __ATOMIC_RELEASE);
     uint32_t window_id = (uint32_t)(intptr_t) context;
 
     struct window *window = window_manager_find_window(&g_window_manager, window_id);
@@ -1988,7 +1982,6 @@ static EVENT_HANDLER(SPACE_CHANGED)
         }
     }
 
-    __atomic_store_n(&__last_space_change_time, now, __ATOMIC_RELEASE);
     g_space_manager.last_space_id = g_space_manager.current_space_id;
     g_space_manager.current_space_id = space_manager_active_space();
 
@@ -2091,7 +2084,6 @@ static EVENT_HANDLER(DISPLAY_CHANGED)
         return;
     }
 
-    __atomic_store_n(&__last_space_change_time, read_os_timer(), __ATOMIC_RELEASE);
     g_display_manager.last_display_id = g_display_manager.current_display_id;
     g_display_manager.current_display_id = new_did;
 
@@ -2597,7 +2589,7 @@ static EVENT_HANDLER(MOUSE_MOVED)
 
     if (__atomic_load_n(&__pending_gesture, __ATOMIC_RELAXED)) goto out;
     uint64_t last_gesture_time = __atomic_load_n(&__last_gesture_time, __ATOMIC_RELAXED);
-    float dt = ((float) read_os_timer() - last_gesture_time) * (1000.0f / (float)read_os_freq());
+    float dt = ((float)(read_os_timer() - last_gesture_time)) * (1000.0f / (float)read_os_freq());
     if (dt < 1250.0f) goto out;
 
     //
