@@ -101,11 +101,6 @@ extern bool g_verbose;
 #define ARGUMENT_CONFIG_WINDOW_INSERT_FIRST   "first"
 #define ARGUMENT_CONFIG_WINDOW_INSERT_LAST    "last"
 #define ARGUMENT_CONFIG_SHADOW_FLT            "float"
-#define ARGUMENT_CONFIG_LAYOUT_BSP            "bsp"
-#define ARGUMENT_CONFIG_LAYOUT_STACK          "stack"
-#define ARGUMENT_CONFIG_LAYOUT_FLOAT          "float"
-#define ARGUMENT_CONFIG_LAYOUT_SCROLL         "scroll"
-#define ARGUMENT_CONFIG_LAYOUT_ACCORDION      "accordion"
 #define ARGUMENT_CONFIG_SPACE_ANIMATION_SLIDE "slide"
 #define ARGUMENT_CONFIG_SPACE_ANIMATION_FADE  "fade"
 #define ARGUMENT_CONFIG_SPLIT_TYPE_Y          "vertical"
@@ -172,11 +167,6 @@ extern bool g_verbose;
 #define ARGUMENT_SPACE_TGL_GAP      "gap"
 #define ARGUMENT_SPACE_TGL_MC       "mission-control"
 #define ARGUMENT_SPACE_TGL_SD       "show-desktop"
-#define ARGUMENT_SPACE_LAYOUT_BSP   "bsp"
-#define ARGUMENT_SPACE_LAYOUT_STACK "stack"
-#define ARGUMENT_SPACE_LAYOUT_FLT   "float"
-#define ARGUMENT_SPACE_LAYOUT_SCROLL "scroll"
-#define ARGUMENT_SPACE_LAYOUT_ACCORDION "accordion"
 /* ----------------------------------------------------------------------------- */
 
 /* --------------------------------DOMAIN WINDOW-------------------------------- */
@@ -388,9 +378,9 @@ static bool token_prefix(struct token token, char *match)
     return *at == 0;
 }
 
-static bool token_equals(struct token token, char *match)
+static bool token_equals(struct token token, const char *match)
 {
-    char *at = match;
+    const char *at = match;
     for (int i = 0; i < token.length; ++i, ++at) {
         if ((*at == 0) || (token.text[i] != *at)) {
             return false;
@@ -1253,6 +1243,18 @@ static struct selector parse_insert_selector(FILE *rsp, char **message)
     return result;
 }
 
+static bool parse_layout(struct token value, enum view_type *layout)
+{
+    for (int i = VIEW_BSP; i < array_count(view_type_str); ++i) {
+        if (token_equals(value, view_type_str[i])) {
+            *layout = i;
+            return true;
+        }
+    }
+
+    return false;
+}
+
 static void handle_domain_config(FILE *rsp, struct token domain, char *message)
 {
     TIME_FUNCTION;
@@ -1764,51 +1766,15 @@ static void handle_domain_config(FILE *rsp, struct token domain, char *message)
             }
         } else if (token_equals(command, COMMAND_CONFIG_LAYOUT)) {
             struct token value = get_token(&message);
+            enum view_type layout;
             if (sel_sid) {
                 struct view *view = space_manager_find_view(&g_space_manager, sel_sid);
                 if (!token_is_valid(value)) {
                     fprintf(rsp, "%s\n", view_type_str[view->layout]);
-                } else if (token_equals(value, ARGUMENT_CONFIG_LAYOUT_BSP)) {
+                } else if (parse_layout(value, &layout)) {
                     if (space_is_user(sel_sid)) {
                         view_set_flag(view, VIEW_LAYOUT);
-                        view->layout = VIEW_BSP;
-                        view_clear(view);
-                        window_manager_validate_and_check_for_windows_on_space(&g_space_manager, &g_window_manager, sel_sid);
-                    } else {
-                        daemon_fail(rsp, "cannot set layout for a macOS fullscreen space!\n");
-                    }
-                } else if (token_equals(value, ARGUMENT_CONFIG_LAYOUT_STACK)) {
-                    if (space_is_user(sel_sid)) {
-                        view_set_flag(view, VIEW_LAYOUT);
-                        view->layout = VIEW_STACK;
-                        view_clear(view);
-                        window_manager_validate_and_check_for_windows_on_space(&g_space_manager, &g_window_manager, sel_sid);
-                    } else {
-                        daemon_fail(rsp, "cannot set layout for a macOS fullscreen space!\n");
-                    }
-                } else if (token_equals(value, ARGUMENT_CONFIG_LAYOUT_FLOAT)) {
-                    if (space_is_user(sel_sid)) {
-                        view_set_flag(view, VIEW_LAYOUT);
-                        view->layout = VIEW_FLOAT;
-                        view_clear(view);
-                    } else {
-                        daemon_fail(rsp, "cannot set layout for a macOS fullscreen space!\n");
-                    }
-                } else if (token_equals(value, ARGUMENT_CONFIG_LAYOUT_SCROLL)) {
-                    if (space_is_user(sel_sid)) {
-                        view_set_flag(view, VIEW_LAYOUT);
-                        view->layout = VIEW_SCROLL;
-                        view_clear(view);
-                        window_manager_validate_and_check_for_windows_on_space(&g_space_manager, &g_window_manager, sel_sid);
-                    } else {
-                        daemon_fail(rsp, "cannot set layout for a macOS fullscreen space!\n");
-                    }
-                } else if (token_equals(value, ARGUMENT_CONFIG_LAYOUT_ACCORDION)) {
-                    if (space_is_user(sel_sid)) {
-                        view_set_flag(view, VIEW_LAYOUT);
-                        view->layout = VIEW_ACCORDION;
-                        view_clear(view);
-                        window_manager_validate_and_check_for_windows_on_space(&g_space_manager, &g_window_manager, sel_sid);
+                        space_manager_set_layout_for_space(&g_space_manager, sel_sid, layout);
                     } else {
                         daemon_fail(rsp, "cannot set layout for a macOS fullscreen space!\n");
                     }
@@ -1818,16 +1784,8 @@ static void handle_domain_config(FILE *rsp, struct token domain, char *message)
             } else {
                 if (!token_is_valid(value)) {
                     fprintf(rsp, "%s\n", view_type_str[g_space_manager.layout]);
-                } else if (token_equals(value, ARGUMENT_CONFIG_LAYOUT_BSP)) {
-                    space_manager_set_layout_for_all_spaces(&g_space_manager, VIEW_BSP);
-                } else if (token_equals(value, ARGUMENT_CONFIG_LAYOUT_STACK)) {
-                    space_manager_set_layout_for_all_spaces(&g_space_manager, VIEW_STACK);
-                } else if (token_equals(value, ARGUMENT_CONFIG_LAYOUT_FLOAT)) {
-                    space_manager_set_layout_for_all_spaces(&g_space_manager, VIEW_FLOAT);
-                } else if (token_equals(value, ARGUMENT_CONFIG_LAYOUT_SCROLL)) {
-                    space_manager_set_layout_for_all_spaces(&g_space_manager, VIEW_SCROLL);
-                } else if (token_equals(value, ARGUMENT_CONFIG_LAYOUT_ACCORDION)) {
-                    space_manager_set_layout_for_all_spaces(&g_space_manager, VIEW_ACCORDION);
+                } else if (parse_layout(value, &layout)) {
+                    space_manager_set_layout_for_all_spaces(&g_space_manager, layout);
                 } else {
                     daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
                 }
@@ -2230,6 +2188,8 @@ static void handle_domain_space(FILE *rsp, struct token domain, char *message)
                 enum space_op_error result = space_manager_switch_space(selector.sid);
                 if (result == SPACE_OP_ERROR_SAME_SPACE) {
                     daemon_fail(rsp, "cannot focus an already focused space.\n");
+                } else if (result == SPACE_OP_ERROR_INVALID_TYPE) {
+                    daemon_fail(rsp, "cannot switch with a macOS fullscreen space of another display.\n");
                 } else if (result == SPACE_OP_ERROR_IN_MISSION_CONTROL) {
                     daemon_fail(rsp, "cannot focus space because mission-control is active.\n");
                 } else if (result == SPACE_OP_ERROR_SCRIPTING_ADDITION) {
@@ -2256,6 +2216,8 @@ static void handle_domain_space(FILE *rsp, struct token domain, char *message)
                 enum space_op_error result = space_manager_swap_space_with_space(acting_sid, selector.sid);
                 if (result == SPACE_OP_ERROR_SAME_SPACE) {
                     daemon_fail(rsp, "cannot swap space with itself.\n");
+                } else if (result == SPACE_OP_ERROR_INVALID_TYPE) {
+                    daemon_fail(rsp, "cannot swap a macOS fullscreen space across displays.\n");
                 } else if (result == SPACE_OP_ERROR_IN_MISSION_CONTROL) {
                     daemon_fail(rsp, "cannot swap space because mission-control is active.\n");
                 } else if (result == SPACE_OP_ERROR_SCRIPTING_ADDITION) {
@@ -2441,33 +2403,10 @@ static void handle_domain_space(FILE *rsp, struct token domain, char *message)
             }
         } else if (token_equals(command, COMMAND_SPACE_LAYOUT)) {
             struct token value = get_token(&message);
-            if (token_equals(value, ARGUMENT_SPACE_LAYOUT_BSP)) {
+            enum view_type layout;
+            if (parse_layout(value, &layout)) {
                 if (space_is_user(acting_sid)) {
-                    space_manager_set_layout_for_space(&g_space_manager, acting_sid, VIEW_BSP);
-                } else {
-                    daemon_fail(rsp, "cannot set layout for a macOS fullscreen space!\n");
-                }
-            } else if (token_equals(value, ARGUMENT_SPACE_LAYOUT_STACK)) {
-                if (space_is_user(acting_sid)) {
-                    space_manager_set_layout_for_space(&g_space_manager, acting_sid, VIEW_STACK);
-                } else {
-                    daemon_fail(rsp, "cannot set layout for a macOS fullscreen space!\n");
-                }
-            } else if (token_equals(value, ARGUMENT_SPACE_LAYOUT_FLT)) {
-                if (space_is_user(acting_sid)) {
-                    space_manager_set_layout_for_space(&g_space_manager, acting_sid, VIEW_FLOAT);
-                } else {
-                    daemon_fail(rsp, "cannot set layout for a macOS fullscreen space!\n");
-                }
-            } else if (token_equals(value, ARGUMENT_SPACE_LAYOUT_SCROLL)) {
-                if (space_is_user(acting_sid)) {
-                    space_manager_set_layout_for_space(&g_space_manager, acting_sid, VIEW_SCROLL);
-                } else {
-                    daemon_fail(rsp, "cannot set layout for a macOS fullscreen space!\n");
-                }
-            } else if (token_equals(value, ARGUMENT_SPACE_LAYOUT_ACCORDION)) {
-                if (space_is_user(acting_sid)) {
-                    space_manager_set_layout_for_space(&g_space_manager, acting_sid, VIEW_ACCORDION);
+                    space_manager_set_layout_for_space(&g_space_manager, acting_sid, layout);
                 } else {
                     daemon_fail(rsp, "cannot set layout for a macOS fullscreen space!\n");
                 }
@@ -2487,18 +2426,16 @@ static void handle_domain_space(FILE *rsp, struct token domain, char *message)
             }
         } else if (token_equals(command, COMMAND_SPACE_SAVE_SESSION) || token_equals(command, "--save-all")) {
             struct token value = get_token(&message);
-            char path[MAXLEN] = {0};
             char err[512] = {0};
             char *name_or_path = token_is_valid(value) ? value.text : NULL;
-            if (!layout_store_save_session(name_or_path, path, sizeof(path), err, sizeof(err))) {
+            if (!layout_store_save_session(name_or_path, err, sizeof(err))) {
                 daemon_fail(rsp, "yabai-plus: %s\n", err);
             }
         } else if (token_equals(command, COMMAND_SPACE_LOAD_SESSION) || token_equals(command, "--load-all") || token_equals(command, "--restore-session") || token_equals(command, "--restore-all")) {
             struct token value = get_token(&message);
-            char path[MAXLEN] = {0};
             char err[512] = {0};
             char *name_or_path = token_is_valid(value) ? value.text : NULL;
-            if (!layout_store_restore_session(name_or_path, path, sizeof(path), err, sizeof(err))) {
+            if (!layout_store_restore_session(name_or_path, err, sizeof(err))) {
                 daemon_fail(rsp, "yabai-plus: %s\n", err);
             }
         } else if (token_equals(command, COMMAND_SPACE_DUMP_SESSION) || token_equals(command, "--dump-all")) {
@@ -2508,33 +2445,31 @@ static void handle_domain_space(FILE *rsp, struct token domain, char *message)
             }
         } else if (token_equals(command, COMMAND_SPACE_SAVE_LAYOUT) || token_equals(command, "--save")) {
             struct token value = get_token(&message);
-            char path[MAXLEN] = {0};
             char err[512] = {0};
             if (token_is_valid(value) && token_equals(value, "all")) {
                 struct token name_tok = get_token(&message);
                 char *name = token_is_valid(name_tok) ? name_tok.text : NULL;
-                if (!layout_store_save_session(name, path, sizeof(path), err, sizeof(err))) {
+                if (!layout_store_save_session(name, err, sizeof(err))) {
                     daemon_fail(rsp, "yabai-plus: %s\n", err);
                 }
             } else {
                 char *name_or_path = token_is_valid(value) ? value.text : NULL;
-                if (!layout_store_save(acting_sid, name_or_path, path, sizeof(path), err, sizeof(err))) {
+                if (!layout_store_save(acting_sid, name_or_path, err, sizeof(err))) {
                     daemon_fail(rsp, "yabai-plus: %s\n", err);
                 }
             }
         } else if (token_equals(command, COMMAND_SPACE_LOAD_LAYOUT) || token_equals(command, "--load") || token_equals(command, "--restore-layout") || token_equals(command, "--restore")) {
             struct token value = get_token(&message);
-            char path[MAXLEN] = {0};
             char err[512] = {0};
             if (token_is_valid(value) && token_equals(value, "all")) {
                 struct token name_tok = get_token(&message);
                 char *name = token_is_valid(name_tok) ? name_tok.text : NULL;
-                if (!layout_store_restore_session(name, path, sizeof(path), err, sizeof(err))) {
+                if (!layout_store_restore_session(name, err, sizeof(err))) {
                     daemon_fail(rsp, "yabai-plus: %s\n", err);
                 }
             } else {
                 char *name_or_path = token_is_valid(value) ? value.text : NULL;
-                if (!layout_store_restore(acting_sid, name_or_path, path, sizeof(path), err, sizeof(err))) {
+                if (!layout_store_restore(acting_sid, name_or_path, err, sizeof(err))) {
                     daemon_fail(rsp, "yabai-plus: %s\n", err);
                 }
             }

@@ -47,9 +47,8 @@ ANGRY_TEST(collectsAppNamesRecursivelyFromSerializedNodeDictionary) {
 
 ANGRY_TEST(reconstructsWindowNodeHierarchyFromSerializedDictionary) {
     NSDictionary *d = @{ @"type": @"branch", @"split": @"horizontal", @"ratio": @0.5f };
-    struct window *avail[1] = {NULL};
     bool used[1] = {false};
-    struct window_node *n = layout_store_reconstruct_node(d, avail, used, 0, NULL, CHILD_NONE);
+    struct window_node *n = layout_store_build_tree(d, 10, NULL, used, 0);
     ANGRY_ASSERT(n == NULL, "reconstruct_node with no windows correctly returned NULL");
 }
 
@@ -62,7 +61,7 @@ ANGRY_TEST(reconstructsWindowNodeFromDictionaryWithWrongValueTypes) {
     bool used[1] = { false };
     NSMutableArray *apps = [NSMutableArray array];
     layout_store_collect_tree_apps(d, apps);
-    struct window_node *n = layout_store_reconstruct_node(d, avail, used, 1, NULL, CHILD_NONE);
+    struct window_node *n = layout_store_build_tree(d, 10, avail, used, 1);
     bool ok = n && n->window_count == 1 && n->window_list[0] == 7401 && [apps count] == 0;
     free(n);
     ANGRY_ASSERT(ok, "reconstruct_node did not skip values of the wrong JSON type");
@@ -76,10 +75,10 @@ ANGRY_TEST(buildsSessionDictionaryCapturingDisplaysAndSpaces) {
 }
 
 ANGRY_TEST(refusesToSaveLayoutOfFloatingSpace) {
-    char out_p[256] = {0}, err[256] = {0};
+    char err[256] = {0};
     uint64_t sid = 0x7E573001ULL;
     space_manager_find_view(&g_space_manager, sid)->layout = VIEW_FLOAT;
-    bool saved = layout_store_save(sid, "/tmp/yabai-plus_layout_test.json", out_p, sizeof(out_p), err, sizeof(err));
+    bool saved = layout_store_save(sid, "/tmp/yabai-plus_layout_test.json", err, sizeof(err));
     ANGRY_ASSERT_ALL("expected saving a floating space to be refused",
                      !saved,
                      strstr(err, "BSP") != NULL);
@@ -98,17 +97,17 @@ ANGRY_TEST(refusesToDumpLayoutOfFloatingSpace) {
 }
 
 ANGRY_TEST(restoresSpaceLayoutFromFileHandlingMissingFile) {
-    char out_p[256] = {0}, err[256] = {0};
+    char err[256] = {0};
     uint64_t sid = space_manager_active_space();
-    bool res = layout_store_restore(sid, "/tmp/nonexistent_yabai_layout_store.json", out_p, sizeof(out_p), err, sizeof(err));
+    bool res = layout_store_restore(sid, "/tmp/nonexistent_yabai_layout_store.json", err, sizeof(err));
     ANGRY_ASSERT_ALL("layout_store_restore failed to detect missing file",
                      !res,
                      strstr(err, "not found"));
 }
 
 ANGRY_TEST(savesSessionStateToFileHandlingErrors) {
-    char out_p[256] = {0}, err[256] = {0};
-    bool ok = layout_store_save_session("/tmp/yabai-plus_session_test.json", out_p, sizeof(out_p), err, sizeof(err));
+    char err[256] = {0};
+    bool ok = layout_store_save_session("/tmp/yabai-plus_session_test.json", err, sizeof(err));
     [[NSFileManager defaultManager] removeItemAtPath:@"/tmp/yabai-plus_session_test.json" error:nil];
     ANGRY_ASSERT(ok, "layout_store_save_session failed to save session file");
 }
@@ -135,8 +134,8 @@ ANGRY_TEST(readsEveryLayoutNameFromSession) {
 }
 
 ANGRY_TEST(restoresSessionStateFromFileHandlingMissingFile) {
-    char out_p[256] = {0}, err[256] = {0};
-    bool res = layout_store_restore_session("/tmp/nonexistent_yabai_session_store.json", out_p, sizeof(out_p), err, sizeof(err));
+    char err[256] = {0};
+    bool res = layout_store_restore_session("/tmp/nonexistent_yabai_session_store.json", err, sizeof(err));
     ANGRY_ASSERT_ALL("layout_store_restore_session failed to detect missing file",
                      !res,
                      strstr(err, "not found"));
@@ -200,4 +199,25 @@ ANGRY_TEST(matchesSessionEntriesWithTheWindowsThatFitBest) {
                      entries[1].window == &windows[1],
                      entries[0].window == &windows[0],
                      entries[4].window == NULL);
+}
+
+ANGRY_TEST(restoresLeavesOfTreeWithTheirOwnWindowsAndStacks) {
+    struct application term = { .pid = 4400, .name = "term" }, mail = { .pid = 4401, .name = "mail" };
+    struct window windows[] = {
+        { .id = 1, .application = &term, .title = CFSTR("one") },
+        { .id = 2, .application = &mail, .title = CFSTR("inbox") },
+        { .id = 3, .application = &term, .title = CFSTR("three") },
+        { .id = 4, .application = &term, .title = CFSTR("four") }
+    };
+    struct window *list[] = { &windows[0], &windows[1], &windows[2], &windows[3] };
+    bool used[4] = {0};
+    NSDictionary *tree = @{ @"type": @"branch", @"split": @"horizontal", @"ratio": @0.3,
+                            @"left":  @{ @"type": @"leaf", @"apps": @[ @"gone" ] },
+                            @"right": @{ @"type": @"leaf", @"apps": @[ @"term", @"term", @"mail" ], @"titles": @[ @"x", @"three" ], @"ids": @[ @4 ], @"pids": @[ @4400 ] } };
+    struct window_node *root = layout_store_build_tree(tree, 10, list, used, 4);
+    bool ok = root && root->left && root->right &&
+              root->left->window_count == 1 && root->left->window_list[0] == 1 &&
+              root->right->window_count == 3 && root->right->window_list[0] == 4 && root->right->window_list[1] == 3 && root->right->window_list[2] == 2;
+    if (root) { free(root->left); free(root->right); free(root); }
+    ANGRY_ASSERT(ok, "the leaves of a tree must get back their own windows as a stack, and one without any the window that is left");
 }

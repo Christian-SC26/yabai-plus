@@ -44,24 +44,7 @@ static NSString *layout_store_resolve_path(const char *name_or_path, uint64_t si
 
 static NSString *layout_store_resolve_session_path(const char *name_or_path)
 {
-    NSString *home = NSHomeDirectory();
-    NSString *dir = [home stringByAppendingPathComponent:@".config/" YABAI_NAME "/layouts"];
-
-    if (!name_or_path || !*name_or_path) {
-        return [dir stringByAppendingPathComponent:@"session.json"];
-    }
-
-    NSString *str = [NSString stringWithUTF8String:name_or_path];
-    if ([str hasPrefix:@"~/"]) {
-        return [home stringByAppendingPathComponent:[str substringFromIndex:2]];
-    } else if ([str hasPrefix:@"/"] || [str hasPrefix:@"."]) {
-        return str;
-    } else {
-        if (![str hasSuffix:@".json"]) {
-            str = [str stringByAppendingString:@".json"];
-        }
-        return [dir stringByAppendingPathComponent:str];
-    }
+    return layout_store_resolve_path(name_or_path && *name_or_path ? name_or_path : "session", 0);
 }
 
 static bool layout_store_ensure_dir(NSString *path)
@@ -75,6 +58,41 @@ static bool layout_store_ensure_dir(NSString *path)
     return true;
 }
 
+static NSData *layout_store_json(NSDictionary *dict, char *err_msg, size_t err_size)
+{
+    NSError *err = nil;
+    NSData *data = [NSJSONSerialization dataWithJSONObject:dict options:NSJSONWritingPrettyPrinted error:&err];
+    if (!data) snprintf(err_msg, err_size, "JSON serialization error: %s", err ? [[err localizedDescription] UTF8String] : "unknown");
+    return data;
+}
+
+static bool layout_store_write(NSDictionary *dict, NSString *path, char *err_msg, size_t err_size)
+{
+    if (!layout_store_ensure_dir(path)) {
+        snprintf(err_msg, err_size, "could not create directory for '%s'", [path UTF8String]);
+        return false;
+    }
+
+    NSData *data = layout_store_json(dict, err_msg, err_size);
+    if (!data) return false;
+
+    if (![data writeToFile:path atomically:YES]) {
+        snprintf(err_msg, err_size, "could not write file to '%s'", [path UTF8String]);
+        return false;
+    }
+
+    return true;
+}
+
+static bool layout_store_print(NSDictionary *dict, FILE *rsp, char *err_msg, size_t err_size)
+{
+    NSData *data = layout_store_json(dict, err_msg, err_size);
+    if (!data) return false;
+
+    fprintf(rsp, "%.*s\n", (int) [data length], (const char *) [data bytes]);
+    return true;
+}
+
 static NSDictionary *layout_store_serialize_node(struct window_node *node)
 {
     if (!node) return nil;
@@ -84,16 +102,22 @@ static NSDictionary *layout_store_serialize_node(struct window_node *node)
         [dict setObject:@"leaf" forKey:@"type"];
         NSMutableArray *apps = [NSMutableArray array];
         NSMutableArray *titles = [NSMutableArray array];
+        NSMutableArray *ids = [NSMutableArray array];
+        NSMutableArray *pids = [NSMutableArray array];
         for (int i = 0; i < node->window_count; ++i) {
             struct window *w = window_manager_find_window(&g_window_manager, node->window_list[i]);
             if (w && w->application && w->application->name) {
                 [apps addObject:[NSString stringWithUTF8String:w->application->name]];
                 char *title = window_title_ts(w);
                 [titles addObject:title ? [NSString stringWithUTF8String:title] : @""];
+                [ids addObject:@(w->id)];
+                [pids addObject:@(w->application->pid)];
             }
         }
         [dict setObject:apps forKey:@"apps"];
         [dict setObject:titles forKey:@"titles"];
+        [dict setObject:ids forKey:@"ids"];
+        [dict setObject:pids forKey:@"pids"];
     } else {
         [dict setObject:@"branch" forKey:@"type"];
         [dict setObject:(node->split == SPLIT_X ? @"horizontal" : @"vertical") forKey:@"split"];
@@ -128,289 +152,45 @@ static void layout_store_collect_tree_apps(NSDictionary *node_dict, NSMutableArr
     }
 }
 
-bool layout_store_save(uint64_t sid, const char *name_or_path, char *out_path, size_t out_path_size, char *err_msg, size_t err_size)
+static NSDictionary *layout_store_build_layout_dict(uint64_t sid, const char *action, char *err_msg, size_t err_size)
+{
+    struct view *view = space_manager_find_view(&g_space_manager, sid);
+
+    if (view->layout != VIEW_BSP) {
+        snprintf(err_msg, err_size, "can only %s layout for BSP spaces", action);
+        return nil;
+    }
+
+    if (window_node_is_leaf(view->root) && !window_node_is_occupied(view->root)) {
+        snprintf(err_msg, err_size, "space has no tiled windows to %s", action);
+        return nil;
+    }
+
+    return @{
+        @"version": @1,
+        @"layout": @"bsp",
+        @"top_padding": @(view->top_padding),
+        @"bottom_padding": @(view->bottom_padding),
+        @"left_padding": @(view->left_padding),
+        @"right_padding": @(view->right_padding),
+        @"window_gap": @(view->window_gap),
+        @"tree": layout_store_serialize_node(view->root)
+    };
+}
+
+bool layout_store_save(uint64_t sid, const char *name_or_path, char *err_msg, size_t err_size)
 {
     @autoreleasepool {
-        struct view *view = space_manager_find_view(&g_space_manager, sid);
-        if (!view) {
-            snprintf(err_msg, err_size, "could not locate view for space %llu", sid);
-            return false;
-        }
-
-        if (view->layout != VIEW_BSP) {
-            snprintf(err_msg, err_size, "can only save layout for BSP spaces (current is %s)", view_type_str[view->layout]);
-            return false;
-        }
-
-        if (!view->root || (window_node_is_leaf(view->root) && !window_node_is_occupied(view->root))) {
-            snprintf(err_msg, err_size, "space has no tiled windows to save");
-            return false;
-        }
-
-        NSString *path = layout_store_resolve_path(name_or_path, sid);
-        if (!layout_store_ensure_dir(path)) {
-            snprintf(err_msg, err_size, "could not create directory for '%s'", [path UTF8String]);
-            return false;
-        }
-
-        NSDictionary *tree_dict = layout_store_serialize_node(view->root);
-        if (!tree_dict) {
-            snprintf(err_msg, err_size, "failed to serialize window tree");
-            return false;
-        }
-
-        NSDictionary *root_dict = @{
-            @"version": @1,
-            @"layout": @"bsp",
-            @"top_padding": @(view->top_padding),
-            @"bottom_padding": @(view->bottom_padding),
-            @"left_padding": @(view->left_padding),
-            @"right_padding": @(view->right_padding),
-            @"window_gap": @(view->window_gap),
-            @"tree": tree_dict
-        };
-
-        NSError *err = nil;
-        NSData *data = [NSJSONSerialization dataWithJSONObject:root_dict options:NSJSONWritingPrettyPrinted error:&err];
-        if (!data || err) {
-            snprintf(err_msg, err_size, "JSON serialization error: %s", err ? [[err localizedDescription] UTF8String] : "unknown");
-            return false;
-        }
-
-        if (![data writeToFile:path atomically:YES]) {
-            snprintf(err_msg, err_size, "could not write file to '%s'", [path UTF8String]);
-            return false;
-        }
-
-        if (out_path && out_path_size > 0) {
-            snprintf(out_path, out_path_size, "%s", [path UTF8String]);
-        }
-
-        return true;
+        NSDictionary *root_dict = layout_store_build_layout_dict(sid, "save", err_msg, err_size);
+        return root_dict && layout_store_write(root_dict, layout_store_resolve_path(name_or_path, sid), err_msg, err_size);
     }
 }
 
 bool layout_store_dump(uint64_t sid, FILE *rsp, char *err_msg, size_t err_size)
 {
     @autoreleasepool {
-        struct view *view = space_manager_find_view(&g_space_manager, sid);
-        if (!view) {
-            snprintf(err_msg, err_size, "could not locate view for space %llu", sid);
-            return false;
-        }
-
-        if (view->layout != VIEW_BSP) {
-            snprintf(err_msg, err_size, "can only dump layout for BSP spaces");
-            return false;
-        }
-
-        if (!view->root || (window_node_is_leaf(view->root) && !window_node_is_occupied(view->root))) {
-            snprintf(err_msg, err_size, "space has no tiled windows to dump");
-            return false;
-        }
-
-        NSDictionary *tree_dict = layout_store_serialize_node(view->root);
-        if (!tree_dict) {
-            snprintf(err_msg, err_size, "failed to serialize window tree");
-            return false;
-        }
-
-        NSDictionary *root_dict = @{
-            @"version": @1,
-            @"layout": @"bsp",
-            @"top_padding": @(view->top_padding),
-            @"bottom_padding": @(view->bottom_padding),
-            @"left_padding": @(view->left_padding),
-            @"right_padding": @(view->right_padding),
-            @"window_gap": @(view->window_gap),
-            @"tree": tree_dict
-        };
-
-        NSError *err = nil;
-        NSData *data = [NSJSONSerialization dataWithJSONObject:root_dict options:NSJSONWritingPrettyPrinted error:&err];
-        if (!data || err) {
-            snprintf(err_msg, err_size, "JSON serialization error");
-            return false;
-        }
-
-        NSString *json_str = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-        if (json_str) {
-            fprintf(rsp, "%s\n", [json_str UTF8String]);
-            [json_str release];
-        }
-
-        return true;
-    }
-}
-
-static struct window_node *layout_store_reconstruct_node(NSDictionary *dict, struct window **avail, bool *used, int avail_count, struct window_node *parent, enum window_node_child child)
-{
-    if (!dict || ![dict isKindOfClass:[NSDictionary class]]) return NULL;
-
-    NSString *type = layout_store_string(dict[@"type"]);
-    if ([type isEqualToString:@"leaf"]) {
-        struct window *matched = NULL;
-        NSArray *apps = dict[@"apps"];
-        if (apps && [apps isKindOfClass:[NSArray class]]) {
-            for (NSString *desired_app in apps) {
-                if (![desired_app isKindOfClass:[NSString class]]) continue;
-                for (int i = 0; i < avail_count; ++i) {
-                    if (!used[i] && avail[i]->application && avail[i]->application->name) {
-                        if ([desired_app isEqualToString:[NSString stringWithUTF8String:avail[i]->application->name]]) {
-                            matched = avail[i];
-                            used[i] = true;
-                            break;
-                        }
-                    }
-                }
-                if (matched) break;
-            }
-        }
-
-        if (!matched) {
-            for (int i = 0; i < avail_count; ++i) {
-                if (!used[i]) {
-                    matched = avail[i];
-                    used[i] = true;
-                    break;
-                }
-            }
-        }
-
-        if (!matched) return NULL;
-
-        struct window_node *leaf = malloc(sizeof(struct window_node));
-        memset(leaf, 0, sizeof(struct window_node));
-        leaf->parent = parent;
-        leaf->child = child;
-        leaf->ratio = 0.5f;
-        leaf->window_list[0] = matched->id;
-        leaf->window_order[0] = matched->id;
-        leaf->window_count = 1;
-        return leaf;
-    } else if ([type isEqualToString:@"branch"]) {
-        struct window_node *branch = malloc(sizeof(struct window_node));
-        memset(branch, 0, sizeof(struct window_node));
-        branch->parent = parent;
-        branch->child = child;
-        branch->split = [layout_store_string(dict[@"split"]) isEqualToString:@"horizontal"] ? SPLIT_X : SPLIT_Y;
-        branch->ratio = [layout_store_number(dict[@"ratio"]) floatValue];
-        if (branch->ratio < 0.05f || branch->ratio > 0.95f) branch->ratio = 0.5f;
-
-        branch->left = layout_store_reconstruct_node(dict[@"left"], avail, used, avail_count, branch, CHILD_FIRST);
-        branch->right = layout_store_reconstruct_node(dict[@"right"], avail, used, avail_count, branch, CHILD_SECOND);
-
-        if (!branch->left && !branch->right) {
-            free(branch);
-            return NULL;
-        }
-        if (!branch->left) {
-            struct window_node *r = branch->right;
-            r->parent = parent;
-            r->child = child;
-            free(branch);
-            return r;
-        }
-        if (!branch->right) {
-            struct window_node *l = branch->left;
-            l->parent = parent;
-            l->child = child;
-            free(branch);
-            return l;
-        }
-
-        return branch;
-    }
-
-    return NULL;
-}
-
-bool layout_store_restore(uint64_t sid, const char *name_or_path, char *out_path, size_t out_path_size, char *err_msg, size_t err_size)
-{
-    @autoreleasepool {
-        struct view *view = space_manager_find_view(&g_space_manager, sid);
-        if (!view) {
-            snprintf(err_msg, err_size, "could not locate view for space %llu", sid);
-            return false;
-        }
-
-        NSString *path = layout_store_resolve_path(name_or_path, sid);
-        NSData *data = [NSData dataWithContentsOfFile:path];
-        if (!data) {
-            snprintf(err_msg, err_size, "layout file not found or unreadable: '%s'", [path UTF8String]);
-            return false;
-        }
-
-        NSError *err = nil;
-        NSDictionary *root_dict = [NSJSONSerialization JSONObjectWithData:data options:0 error:&err];
-        if (!root_dict || ![root_dict isKindOfClass:[NSDictionary class]] || err) {
-            snprintf(err_msg, err_size, "invalid JSON format in '%s'", [path UTF8String]);
-            return false;
-        }
-
-        if (root_dict[@"spaces"] && [root_dict[@"spaces"] isKindOfClass:[NSArray class]]) {
-            return layout_store_restore_session(name_or_path, out_path, out_path_size, err_msg, err_size);
-        }
-
-        NSDictionary *tree_dict = root_dict[@"tree"];
-        if (!tree_dict || ![tree_dict isKindOfClass:[NSDictionary class]]) {
-            snprintf(err_msg, err_size, "missing 'tree' key in layout file '%s'", [path UTF8String]);
-            return false;
-        }
-
-        int total_windows = 0;
-        uint32_t *raw_list = space_window_list(sid, &total_windows, false);
-        struct window *avail[256];
-        bool used[256] = {false};
-        int avail_count = 0;
-
-        for (int i = 0; i < total_windows && avail_count < 256; ++i) {
-            struct window *w = window_manager_find_window(&g_window_manager, raw_list[i]);
-            if (w && window_manager_is_window_eligible(w) && !window_check_flag(w, WINDOW_FLOAT)) {
-                avail[avail_count++] = w;
-            }
-        }
-
-        if (avail_count == 0) {
-            snprintf(err_msg, err_size, "no eligible managed windows found on space %llu to apply layout", sid);
-            return false;
-        }
-
-        struct window_node *new_root = layout_store_reconstruct_node(tree_dict, avail, used, avail_count, NULL, CHILD_NONE);
-        if (!new_root) {
-            snprintf(err_msg, err_size, "failed to reconstruct tree from '%s'", [path UTF8String]);
-            return false;
-        }
-
-        view->layout = VIEW_BSP;
-
-        if (view->root) {
-            insert_feedback_destroy(view->root);
-            window_node_destroy(view->root);
-        }
-        view->root = new_root;
-
-        for (int i = 0; i < avail_count; ++i) {
-            if (!used[i]) {
-                view_add_window_node_with_insertion_point(view, avail[i], 0);
-            }
-            window_manager_add_managed_window(&g_window_manager, avail[i], view);
-        }
-
-        if (root_dict[@"top_padding"])    view->top_padding    = [layout_store_number(root_dict[@"top_padding"]) intValue];
-        if (root_dict[@"bottom_padding"]) view->bottom_padding = [layout_store_number(root_dict[@"bottom_padding"]) intValue];
-        if (root_dict[@"left_padding"])   view->left_padding   = [layout_store_number(root_dict[@"left_padding"]) intValue];
-        if (root_dict[@"right_padding"])  view->right_padding  = [layout_store_number(root_dict[@"right_padding"]) intValue];
-        if (root_dict[@"window_gap"])     view->window_gap     = [layout_store_number(root_dict[@"window_gap"]) intValue];
-
-        view_update(view);
-        view_flush(view);
-
-        if (out_path && out_path_size > 0) {
-            snprintf(out_path, out_path_size, "%s", [path UTF8String]);
-        }
-
-        return true;
+        NSDictionary *root_dict = layout_store_build_layout_dict(sid, "dump", err_msg, err_size);
+        return root_dict && layout_store_print(root_dict, rsp, err_msg, err_size);
     }
 }
 
@@ -475,6 +255,7 @@ static NSDictionary *layout_store_build_session_dict(void)
     if (!display_list || display_count == 0) return nil;
 
     NSMutableArray *spaces_arr = [NSMutableArray array];
+    int desktop = 0;
 
     for (int i = 0; i < display_count; ++i) {
         int space_count = 0;
@@ -485,12 +266,13 @@ static NSDictionary *layout_store_build_session_dict(void)
             uint64_t sid = space_list[j];
             if (!space_is_user(sid)) continue;
 
+            ++desktop;
             int mci = space_manager_mission_control_index(sid);
             struct view *view = space_manager_find_view(&g_space_manager, sid);
-            if (!view) continue;
 
             NSMutableDictionary *s_dict = [NSMutableDictionary dictionary];
             [s_dict setObject:@(mci) forKey:@"index"];
+            [s_dict setObject:@(desktop) forKey:@"desktop"];
             [s_dict setObject:@(i + 1) forKey:@"display"];
             [s_dict setObject:[NSString stringWithUTF8String:view_type_str[view->layout]] forKey:@"layout"];
             [s_dict setObject:@(view->top_padding) forKey:@"top_padding"];
@@ -534,7 +316,7 @@ static NSDictionary *layout_store_build_session_dict(void)
     };
 }
 
-bool layout_store_save_session(const char *name_or_path, char *out_path, size_t out_path_size, char *err_msg, size_t err_size)
+bool layout_store_save_session(const char *name_or_path, char *err_msg, size_t err_size)
 {
     @autoreleasepool {
         NSDictionary *root_dict = layout_store_build_session_dict();
@@ -543,29 +325,7 @@ bool layout_store_save_session(const char *name_or_path, char *out_path, size_t 
             return false;
         }
 
-        NSString *path = layout_store_resolve_session_path(name_or_path);
-        if (!layout_store_ensure_dir(path)) {
-            snprintf(err_msg, err_size, "could not create directory for '%s'", [path UTF8String]);
-            return false;
-        }
-
-        NSError *err = nil;
-        NSData *data = [NSJSONSerialization dataWithJSONObject:root_dict options:NSJSONWritingPrettyPrinted error:&err];
-        if (!data || err) {
-            snprintf(err_msg, err_size, "JSON serialization error: %s", err ? [[err localizedDescription] UTF8String] : "unknown");
-            return false;
-        }
-
-        if (![data writeToFile:path atomically:YES]) {
-            snprintf(err_msg, err_size, "could not write session file to '%s'", [path UTF8String]);
-            return false;
-        }
-
-        if (out_path && out_path_size > 0) {
-            snprintf(out_path, out_path_size, "%s", [path UTF8String]);
-        }
-
-        return true;
+        return layout_store_write(root_dict, layout_store_resolve_session_path(name_or_path), err_msg, err_size);
     }
 }
 
@@ -578,20 +338,7 @@ bool layout_store_dump_session(FILE *rsp, char *err_msg, size_t err_size)
             return false;
         }
 
-        NSError *err = nil;
-        NSData *data = [NSJSONSerialization dataWithJSONObject:root_dict options:NSJSONWritingPrettyPrinted error:&err];
-        if (!data || err) {
-            snprintf(err_msg, err_size, "JSON serialization error");
-            return false;
-        }
-
-        NSString *json_str = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-        if (json_str) {
-            fprintf(rsp, "%s\n", [json_str UTF8String]);
-            [json_str release];
-        }
-
-        return true;
+        return layout_store_print(root_dict, rsp, err_msg, err_size);
     }
 }
 
@@ -623,6 +370,7 @@ enum session_match
 struct session_entry
 {
     NSDictionary *dict;
+    NSDictionary *leaf; // of the tree of a bsp layout, or nil
     uint64_t sid;
     struct window *window;
 };
@@ -660,14 +408,240 @@ static void layout_store_match_entries(struct session_entry *entry_list, int ent
     }
 }
 
+static int layout_store_collect_leaves(NSDictionary *node, uint64_t sid, struct session_entry *entry_list, int count, int max_count)
+{
+    if (![node isKindOfClass:[NSDictionary class]]) return count;
+
+    if (![layout_store_string(node[@"type"]) isEqualToString:@"leaf"]) {
+        count = layout_store_collect_leaves(node[@"left"], sid, entry_list, count, max_count);
+        return layout_store_collect_leaves(node[@"right"], sid, entry_list, count, max_count);
+    }
+
+    // NOTE: a leaf always gets an entry, so that it can take a window that is left over.
+    NSDictionary *key_list = @{ @"apps": @"app", @"titles": @"title", @"ids": @"id", @"pids": @"pid" };
+    int window_count = [node[@"apps"] isKindOfClass:[NSArray class]] ? min((int) [node[@"apps"] count], NODE_MAX_WINDOW_COUNT) : 0;
+    for (int i = 0; i < max(window_count, 1) && count < max_count; ++i) {
+        NSMutableDictionary *dict = [NSMutableDictionary dictionary];
+        for (NSString *key in key_list) {
+            NSArray *list = node[key];
+            if ([list isKindOfClass:[NSArray class]] && i < (int) [list count]) [dict setObject:list[i] forKey:key_list[key]];
+        }
+        entry_list[count++] = (struct session_entry) { .dict = dict, .leaf = node, .sid = sid };
+    }
+
+    return count;
+}
+
+static struct window_node *layout_store_reconstruct_node(NSDictionary *dict, struct session_entry *leaf_list, int leaf_count, struct window_node *parent, enum window_node_child child)
+{
+    if (![dict isKindOfClass:[NSDictionary class]]) return NULL;
+
+    NSString *type = layout_store_string(dict[@"type"]);
+    if ([type isEqualToString:@"leaf"]) {
+        struct window_node *leaf = calloc(1, sizeof(struct window_node));
+        leaf->parent = parent;
+        leaf->child = child;
+        leaf->ratio = 0.5f;
+
+        for (int i = 0; i < leaf_count; ++i) {
+            if (leaf_list[i].leaf != dict || !leaf_list[i].window) continue;
+            leaf->window_list[leaf->window_count]  = leaf_list[i].window->id;
+            leaf->window_order[leaf->window_count] = leaf_list[i].window->id;
+            ++leaf->window_count;
+        }
+
+        if (leaf->window_count) return leaf;
+        free(leaf);
+    } else if ([type isEqualToString:@"branch"]) {
+        struct window_node *branch = calloc(1, sizeof(struct window_node));
+        branch->parent = parent;
+        branch->child = child;
+        branch->split = [layout_store_string(dict[@"split"]) isEqualToString:@"horizontal"] ? SPLIT_X : SPLIT_Y;
+        branch->ratio = [layout_store_number(dict[@"ratio"]) floatValue];
+        if (!(branch->ratio >= 0.05f && branch->ratio <= 0.95f)) branch->ratio = 0.5f;
+
+        branch->left  = layout_store_reconstruct_node(dict[@"left"], leaf_list, leaf_count, branch, CHILD_FIRST);
+        branch->right = layout_store_reconstruct_node(dict[@"right"], leaf_list, leaf_count, branch, CHILD_SECOND);
+        if (branch->left && branch->right) return branch;
+
+        struct window_node *only = branch->left ? branch->left : branch->right;
+        if (only) {
+            only->parent = parent;
+            only->child = child;
+        }
+        free(branch);
+        return only;
+    }
+
+    return NULL;
+}
+
+//
+// NOTE: the windows of a tree are matched like those of a session. The leaves that no window belongs to get the ones that are
+// left, so that the tree keeps its shape. Windows that are in the new tree are marked as used.
+//
+static struct window_node *layout_store_build_tree(NSDictionary *tree, uint64_t sid, struct window **window_list, bool *is_used, int window_count)
+{
+    struct session_entry leaf_list[SESSION_MAX_WINDOWS];
+    int leaf_count = layout_store_collect_leaves(tree, sid, leaf_list, 0, SESSION_MAX_WINDOWS);
+
+    uint64_t window_sid[SESSION_MAX_WINDOWS];
+    window_count = min(window_count, SESSION_MAX_WINDOWS);
+    for (int i = 0; i < window_count; ++i) window_sid[i] = sid;
+    layout_store_match_entries(leaf_list, leaf_count, window_list, window_sid, is_used, window_count);
+
+    for (int i = 0; i < leaf_count; ++i) {
+        bool is_empty = true;
+        for (int j = 0; j < leaf_count; ++j) is_empty &= leaf_list[j].leaf != leaf_list[i].leaf || !leaf_list[j].window;
+
+        for (int j = 0; is_empty && j < window_count; ++j) {
+            if (is_used[j]) continue;
+            leaf_list[i].window = window_list[j];
+            is_used[j] = true;
+            is_empty = false;
+        }
+    }
+
+    return layout_store_reconstruct_node(tree, leaf_list, leaf_count, NULL, CHILD_NONE);
+}
+
+//
+// NOTE: gives the view a new tree, or an empty one, and adds the windows that are not in it. The areas have to be known
+// before that, as they decide how a node is split.
+//
+static void layout_store_set_tree(struct view *view, struct window_node *root, struct window **window_list, bool *is_used, int window_count)
+{
+    insert_feedback_destroy(view->root);
+    window_node_destroy(view->root);
+    view->root = root ? root : calloc(1, sizeof(struct window_node));
+    view_update(view);
+
+    for (int i = 0; i < window_count; ++i) {
+        if (!is_used[i]) view_add_window_node(view, window_list[i]);
+        window_manager_adjust_layer(window_list[i], LAYER_BELOW);
+        window_manager_add_managed_window(&g_window_manager, window_list[i], view);
+    }
+
+    view_update(view);
+    view_flush(view);
+}
+
+static void layout_store_set_padding(struct view *view, NSDictionary *dict)
+{
+    if (dict[@"top_padding"])    view->top_padding    = [layout_store_number(dict[@"top_padding"]) intValue];
+    if (dict[@"bottom_padding"]) view->bottom_padding = [layout_store_number(dict[@"bottom_padding"]) intValue];
+    if (dict[@"left_padding"])   view->left_padding   = [layout_store_number(dict[@"left_padding"]) intValue];
+    if (dict[@"right_padding"])  view->right_padding  = [layout_store_number(dict[@"right_padding"]) intValue];
+    if (dict[@"window_gap"])     view->window_gap     = [layout_store_number(dict[@"window_gap"]) intValue];
+}
+
+static bool layout_store_can_place_window(struct window *window)
+{
+    return window && window_manager_should_manage_window(window) && !window_check_flag(window, WINDOW_TAB_MEMBER);
+}
+
+static NSDictionary *layout_store_read(NSString *path, char *err_msg, size_t err_size)
+{
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    if (!data) {
+        snprintf(err_msg, err_size, "file not found or unreadable: '%s'", [path UTF8String]);
+        return nil;
+    }
+
+    NSDictionary *dict = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![dict isKindOfClass:[NSDictionary class]]) {
+        snprintf(err_msg, err_size, "invalid JSON format in '%s'", [path UTF8String]);
+        return nil;
+    }
+
+    return dict;
+}
+
+bool layout_store_restore(uint64_t sid, const char *name_or_path, char *err_msg, size_t err_size)
+{
+    @autoreleasepool {
+        NSString *path = layout_store_resolve_path(name_or_path, sid);
+        NSDictionary *root_dict = layout_store_read(path, err_msg, err_size);
+        if (!root_dict) return false;
+
+        if ([root_dict[@"spaces"] isKindOfClass:[NSArray class]]) {
+            return layout_store_restore_session(name_or_path, err_msg, err_size);
+        }
+
+        NSDictionary *tree_dict = root_dict[@"tree"];
+        if (![tree_dict isKindOfClass:[NSDictionary class]]) {
+            snprintf(err_msg, err_size, "missing 'tree' key in layout file '%s'", [path UTF8String]);
+            return false;
+        }
+
+        if (!space_is_user(sid)) {
+            snprintf(err_msg, err_size, "cannot apply a layout to a macOS fullscreen space");
+            return false;
+        }
+
+        int total_windows = 0;
+        uint32_t *raw_list = space_window_list(sid, &total_windows, false);
+        struct window *window_list[256];
+        bool is_used[256] = {false};
+        int window_count = 0;
+
+        for (int i = 0; i < total_windows && window_count < 256; ++i) {
+            struct window *window = window_manager_find_window(&g_window_manager, raw_list[i]);
+            if (layout_store_can_place_window(window)) window_list[window_count++] = window;
+        }
+
+        if (window_count == 0) {
+            snprintf(err_msg, err_size, "no eligible managed windows found on space %llu to apply layout", sid);
+            return false;
+        }
+
+        struct window_node *root = layout_store_build_tree(tree_dict, sid, window_list, is_used, window_count);
+        if (!root) {
+            snprintf(err_msg, err_size, "failed to reconstruct tree from '%s'", [path UTF8String]);
+            return false;
+        }
+
+        struct view *view = space_manager_find_view(&g_space_manager, sid);
+        view->layout = VIEW_BSP;
+        layout_store_set_padding(view, root_dict);
+        layout_store_set_tree(view, root, window_list, is_used, window_count);
+        return true;
+    }
+}
+
+//
+// NOTE: the index counts the native fullscreen spaces as well, which come and go, so sessions also have the number of the
+// desktop among all others. Only older files do not.
+//
+static uint64_t layout_store_session_space(NSDictionary *space)
+{
+    int desktop = [layout_store_number(space[@"desktop"]) intValue];
+    if (desktop <= 0) {
+        int index = [layout_store_number(space[@"index"]) intValue];
+        uint64_t sid = index > 0 ? space_manager_mission_control_space(index) : 0;
+        return sid && space_is_user(sid) ? sid : 0;
+    }
+
+    int display_count = 0;
+    uint32_t *display_list = display_manager_active_display_list(&display_count);
+    for (int i = 0; display_list && i < display_count; ++i) {
+        int space_count = 0;
+        uint64_t *space_list = display_space_list(display_list[i], &space_count);
+        for (int j = 0; space_list && j < space_count; ++j) {
+            if (space_is_user(space_list[j]) && --desktop == 0) return space_list[j];
+        }
+    }
+
+    return 0;
+}
+
 static int layout_store_collect_entries(NSArray *spaces, struct session_entry *entry_list, int max_count)
 {
     int count = 0;
     for (NSDictionary *space in spaces) {
         if (![space isKindOfClass:[NSDictionary class]]) continue;
 
-        int mci = [layout_store_number(space[@"index"]) intValue];
-        uint64_t sid = mci > 0 ? space_manager_mission_control_space(mci) : 0;
+        uint64_t sid = layout_store_session_space(space);
         if (!sid) continue;
 
         NSMutableArray *windows = [NSMutableArray array];
@@ -687,11 +661,19 @@ static int layout_store_collect_entries(NSArray *spaces, struct session_entry *e
     return count;
 }
 
+static void layout_store_forget_place(struct window *window)
+{
+    window->place               = (struct window_place) {0};
+    window->column_id           = 0;
+    window->column_height       = 0.0f;
+    window->is_column_accordion = false;
+}
+
 // NOTE: the columns of a session get ids that no other column has.
 static void layout_store_apply_entry(struct session_entry *entry, uint32_t column_id_base)
 {
     struct window_place place = layout_store_parse_record(entry->dict).place;
-    entry->window->place = (struct window_place) {0};
+    layout_store_forget_place(entry->window);
     if (!entry->dict[@"rank"]) return;
 
     place.sid = entry->sid;
@@ -700,25 +682,15 @@ static void layout_store_apply_entry(struct session_entry *entry, uint32_t colum
     entry->window->place = place;
 }
 
-bool layout_store_restore_session(const char *name_or_path, char *out_path, size_t out_path_size, char *err_msg, size_t err_size)
+bool layout_store_restore_session(const char *name_or_path, char *err_msg, size_t err_size)
 {
     @autoreleasepool {
         NSString *path = layout_store_resolve_session_path(name_or_path);
-        NSData *data = [NSData dataWithContentsOfFile:path];
-        if (!data) {
-            snprintf(err_msg, err_size, "session file not found or unreadable: '%s'", [path UTF8String]);
-            return false;
-        }
-
-        NSError *err = nil;
-        NSDictionary *root_dict = [NSJSONSerialization JSONObjectWithData:data options:0 error:&err];
-        if (!root_dict || ![root_dict isKindOfClass:[NSDictionary class]] || err) {
-            snprintf(err_msg, err_size, "invalid JSON format in '%s'", [path UTF8String]);
-            return false;
-        }
+        NSDictionary *root_dict = layout_store_read(path, err_msg, err_size);
+        if (!root_dict) return false;
 
         NSArray *spaces_arr = root_dict[@"spaces"];
-        if (!spaces_arr || ![spaces_arr isKindOfClass:[NSArray class]]) {
+        if (![spaces_arr isKindOfClass:[NSArray class]]) {
             snprintf(err_msg, err_size, "missing 'spaces' array in session file '%s'", [path UTF8String]);
             return false;
         }
@@ -743,7 +715,7 @@ bool layout_store_restore_session(const char *name_or_path, char *out_path, size
                 uint32_t *w_list = space_window_list(sid, &w_count, false);
                 for (int k = 0; k < w_count && all_count < SESSION_MAX_WINDOWS; ++k) {
                     struct window *w = window_manager_find_window(&g_window_manager, w_list[k]);
-                    if (w && window_manager_is_window_eligible(w) && !window_check_flag(w, WINDOW_FLOAT)) {
+                    if (layout_store_can_place_window(w)) {
                         all_windows[all_count] = w;
                         window_current_sid[all_count] = sid;
                         all_count++;
@@ -760,15 +732,10 @@ bool layout_store_restore_session(const char *name_or_path, char *out_path, size
         for (NSDictionary *s_dict in spaces_arr) {
             if (![s_dict isKindOfClass:[NSDictionary class]]) continue;
 
-            int mci = [layout_store_number(s_dict[@"index"]) intValue];
-            if (mci <= 0) continue;
-
-            uint64_t sid = space_manager_mission_control_space(mci);
+            uint64_t sid = layout_store_session_space(s_dict);
             if (!sid) continue;
 
             struct view *view = space_manager_find_view(&g_space_manager, sid);
-            if (!view) continue;
-
             struct window *space_windows[256];
             bool space_used[256] = {false};
             int space_win_count = 0;
@@ -782,7 +749,7 @@ bool layout_store_restore_session(const char *name_or_path, char *out_path, size
             for (int m = 0; m < all_count && space_win_count < 256; ++m) {
                 if (!window_used[m] && window_current_sid[m] == sid) {
                     window_used[m] = true;
-                    all_windows[m]->place = (struct window_place) {0};
+                    layout_store_forget_place(all_windows[m]);
                     space_windows[space_win_count++] = all_windows[m];
                 }
             }
@@ -799,78 +766,23 @@ bool layout_store_restore_session(const char *name_or_path, char *out_path, size
                 }
             }
 
-            NSString *layout_str = layout_store_string(s_dict[@"layout"]);
-            view->layout = layout_store_view_type(layout_str);
+            enum view_type layout = layout_store_view_type(layout_store_string(s_dict[@"layout"]));
+            layout_store_set_padding(view, s_dict);
 
-            if (s_dict[@"top_padding"])    view->top_padding    = [layout_store_number(s_dict[@"top_padding"]) intValue];
-            if (s_dict[@"bottom_padding"]) view->bottom_padding = [layout_store_number(s_dict[@"bottom_padding"]) intValue];
-            if (s_dict[@"left_padding"])   view->left_padding   = [layout_store_number(s_dict[@"left_padding"]) intValue];
-            if (s_dict[@"right_padding"])  view->right_padding  = [layout_store_number(s_dict[@"right_padding"]) intValue];
-            if (s_dict[@"window_gap"])     view->window_gap     = [layout_store_number(s_dict[@"window_gap"]) intValue];
-
-            if (view->layout == VIEW_BSP) {
-                NSDictionary *tree_dict = s_dict[@"tree"];
-                struct window_node *new_root = NULL;
-                if (tree_dict && [tree_dict isKindOfClass:[NSDictionary class]] && space_win_count > 0) {
-                    new_root = layout_store_reconstruct_node(tree_dict, space_windows, space_used, space_win_count, NULL, CHILD_NONE);
-                }
-
-                //
-                // NOTE: the windows have already been taken from their old views, so a
-                // tree that gives no root, as an invalid one does, must still put them
-                // back. They are then added the way a missing tree adds them.
-                //
-
-                if (new_root) {
-                    if (view->root) {
-                        insert_feedback_destroy(view->root);
-                        window_node_destroy(view->root);
-                    }
-                    view->root = new_root;
-
-                    for (int k = 0; k < space_win_count; ++k) {
-                        if (!space_used[k]) {
-                            view_add_window_node_with_insertion_point(view, space_windows[k], 0);
-                        }
-                        window_manager_add_managed_window(&g_window_manager, space_windows[k], view);
-                    }
-                } else {
-                    if (view->root) {
-                        insert_feedback_destroy(view->root);
-                        window_node_destroy(view->root);
-                    }
-                    view->root = malloc(sizeof(struct window_node));
-                    memset(view->root, 0, sizeof(struct window_node));
-                    for (int k = 0; k < space_win_count; ++k) {
-                        view_add_window_node_with_insertion_point(view, space_windows[k], 0);
-                        window_manager_add_managed_window(&g_window_manager, space_windows[k], view);
-                    }
-                }
-                view_update(view);
+            if (layout == VIEW_FLOAT) {
+                space_manager_clear_view(view, layout);
                 view_flush(view);
-            } else if (view->layout == VIEW_STACK || view_is_linear_layout(view)) {
-                if (view->root) {
-                    insert_feedback_destroy(view->root);
-                    window_node_destroy(view->root);
-                }
-                view->root = malloc(sizeof(struct window_node));
-                memset(view->root, 0, sizeof(struct window_node));
-                for (int k = 0; k < space_win_count; ++k) {
-                    view_add_window_node(view, space_windows[k]);
-                    window_manager_adjust_layer(space_windows[k], LAYER_BELOW);
-                    window_manager_add_managed_window(&g_window_manager, space_windows[k], view);
-                }
-                view_update(view);
-                view_flush(view);
-            } else if (view->layout == VIEW_FLOAT) {
-                view_clear(view);
-                view_update(view);
-                view_flush(view);
+                continue;
             }
-        }
 
-        if (out_path && out_path_size > 0) {
-            snprintf(out_path, out_path_size, "%s", [path UTF8String]);
+            //
+            // NOTE: the windows have already been taken from their old views, so a tree that gives no root, as an invalid
+            // one does, must still put them back. They are then added the way a missing tree adds them.
+            //
+
+            view->layout = layout;
+            struct window_node *root = layout == VIEW_BSP && space_win_count ? layout_store_build_tree(s_dict[@"tree"], sid, space_windows, space_used, space_win_count) : NULL;
+            layout_store_set_tree(view, root, space_windows, space_used, space_win_count);
         }
 
         return true;
