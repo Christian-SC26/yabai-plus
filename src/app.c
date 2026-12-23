@@ -104,7 +104,9 @@ static int app_hand_over(void)
         return EXIT_FAILURE;
     }
 
-    if (service_start() != 0) {
+    // NOTE: what counts is that launchd has the service. It refuses one that was turned off in the Login Items.
+    service_start();
+    if (!service_is_bootstrapped()) {
         app_show_start_failure();
         return EXIT_FAILURE;
     }

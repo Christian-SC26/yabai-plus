@@ -209,6 +209,15 @@ static void service_set_enabled(bool enabled)
     safe_exec((char *const*)args, true);
 }
 
+static bool service_is_bootstrapped(void)
+{
+    char target[MAXLEN];
+    populate_service_target(target, sizeof(target));
+
+    const char *const args[] = { _PATH_LAUNCHCTL, "print", target, NULL };
+    return safe_exec((char *const*)args, true) == 0;
+}
+
 //
 // NOTE: a disabled service is not loaded at login, and can not be loaded at all. One that runs is not affected.
 //
@@ -334,10 +343,7 @@ static int service_start(void)
     // NOTE(asmvik): Check if service is bootstrapped
     //
 
-    const char *const args[] = { _PATH_LAUNCHCTL, "print", service_target, NULL };
-    int is_bootstrapped = safe_exec((char *const*)args, true);
-
-    if (is_bootstrapped != 0) {
+    if (!service_is_bootstrapped()) {
 
         //
         // NOTE(asmvik): Service is not bootstrapped and could be disabled.
@@ -413,10 +419,7 @@ static int service_stop(void)
     // NOTE(asmvik): Check if service is bootstrapped
     //
 
-    const char *const args[] = { _PATH_LAUNCHCTL, "print", service_target, NULL };
-    int is_bootstrapped = safe_exec((char *const*)args, true);
-
-    if (is_bootstrapped != 0) {
+    if (!service_is_bootstrapped()) {
 
         //
         // NOTE(asmvik): Service is not bootstrapped, but the program
