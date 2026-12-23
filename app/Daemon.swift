@@ -25,6 +25,12 @@ actor Daemon {
         return parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Sends one after the other until one of them works.
+    @discardableResult
+    func sendFirst(of commands: [[String]]) -> Bool {
+        commands.contains { (try? send($0)) != nil }
+    }
+
     func hasScriptingAddition() -> Bool {
         app_has_scripting_addition()
     }

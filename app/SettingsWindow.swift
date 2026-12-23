@@ -22,6 +22,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         Task { await model.load() }
     }
 
+    func windowDidResignKey(_ notification: Notification) {
+        model.keys.stopRecording()
+    }
+
     private func makeWindow() -> NSWindow {
         let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model)))
         window.title = localized("yabai+ Settings", "Настройки yabai+")

@@ -18,6 +18,7 @@ yabai+ continues the idea of [yabai](https://github.com/asmvik/yabai) by [Åsmun
 - **[Real fullscreen](#real-fullscreen).** A window fills the whole display without a new space, with the menu bar, Dock and title bar hidden.
 - **Windows stay where you put them.** After a restart of yabai+, each window is in its place again, with its order, width and zoom.
 - **Native tabs in one tile.** With `window_native_tabs on`, the tabs of Terminal, Finder and Ghostty share one tile.
+- **[Key bindings](#key-bindings)** for all of this, without another program.
 - **Everything is a command.** Focus, move, resize, query as JSON, rules for apps, signals for events. A command takes about 2 ms, so key bindings feel immediate.
 
 ## Install
@@ -102,6 +103,27 @@ The icon in the menu bar changes the layout of the current space, the gaps and t
 
 Your `yabairc` is only read. What you change in the window goes to `~/.config/yabai-plus/settings`, which is applied after `yabairc`, and the arrow beside a setting takes it back to what `yabairc` says. To hide the icon, drag it out of the menu bar while holding ⌘, or use the switch under **Advanced**. The settings still open with `yabai-plus --settings`.
 
+## Key bindings
+
+yabai+ has key bindings of its own. The window at the first start turns them on, and so does **Settings… → Keyboard**, where each of them can be changed by pressing other keys. The usual ones:
+
+| Keys | What they do |
+|---|---|
+| ⌃⌥ ← → ↑ ↓ | go to the window on that side, or through a stack with ↑ ↓ |
+| ⌃⌥⌘ ← → ↑ ↓ | move the window to that side, in `scroll` with its column |
+| ⌃⌥ 1 … 9 | go to a space |
+| ⌃⌥⌘ 1 … 9 | send the window to a space |
+| ⌃⌥ ↩ | make the window as large as the layout, or back |
+| ⌃⌥ P | almost as large, so that the next columns of `scroll` still show |
+| ⌃⌥ F | take the window out of the layout, or back in |
+| ⌃⌥ C | put the window into the column before it, or take it out |
+| ⌃⌥ A | turn the column into an accordion, or back |
+| ⌃⌥ L | next layout for this space |
+| ⌃⌥ B | give all windows the same room |
+| ⌃⌥ , | open the settings |
+
+macOS passes only these keys to yabai+, it does not see what else you type. They are off if you never turned them on, so they do not get in the way of skhd. What you change is kept in `~/.config/yabai-plus/keys`.
+
 ## Commands and config
 
 A config is not needed, but it keeps rules and signals in one place, and is easy to take to another Mac. yabai+ runs `~/.config/yabai-plus/yabairc` when it starts:
@@ -123,7 +145,7 @@ yabai-plus -m rule --add app="^Calculator$" manage=off
 yabai-plus -m query --windows --window             # the focused window as JSON
 ```
 
-yabai+ has no key bindings of its own yet. Bind the commands with [skhd](https://github.com/asmvik/skhd) or a similar tool, [examples/skhdrc](examples/skhdrc) shows how. To try `scroll` and `accordion` with key bindings and put everything back afterwards, run `examples/try-layouts.sh start`.
+For key bindings with commands of your own, use [skhd](https://github.com/asmvik/skhd) or a similar tool, [examples/skhdrc](examples/skhdrc) shows how. To try `scroll` and `accordion` with key bindings and put everything back afterwards, run `examples/try-layouts.sh start`.
 
 Every command and setting: [doc/yabai-plus.asciidoc](doc/yabai-plus.asciidoc), or `man yabai-plus`.
 

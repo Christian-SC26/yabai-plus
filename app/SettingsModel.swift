@@ -62,8 +62,12 @@ final class SettingsModel {
     @ObservationIgnored private var sending: Set<String> = []
     @ObservationIgnored private var saving: Task<Void, Never>?
 
+    let keys: KeyBindings
+
     init(configFile: URL) {
-        file = SettingsFile(url: configFile.deletingLastPathComponent().appending(path: "settings"))
+        let folder = configFile.deletingLastPathComponent()
+        file = SettingsFile(url: folder.appending(path: "settings"))
+        keys = KeyBindings(url: folder.appending(path: "keys"))
     }
 
     var hasFailure: Bool {
@@ -179,6 +183,12 @@ final class SettingsModel {
 
     func resetAll() {
         file.entries.map(\.key).forEach(reset)
+    }
+
+    func selectNextLayout() async {
+        await loadSpaces()
+        guard let space = spaces.first(where: \.hasFocus), let layout = Layout(rawValue: space.type), let index = Layout.allCases.firstIndex(of: layout) else { return }
+        set(space.layoutKey, Layout.allCases[(index + 1) % Layout.allCases.count].rawValue)
     }
 
     private func enqueue(_ key: String, _ value: String) {

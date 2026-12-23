@@ -1,5 +1,5 @@
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case tiling, row, spaces, windows, look, motion, mouse, fullscreen, advanced
+    case tiling, row, spaces, windows, look, motion, mouse, keys, fullscreen, advanced
 
     var id: String { rawValue }
 
@@ -12,6 +12,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .look:       localized("Appearance", "Внешний вид")
         case .motion:     localized("Animations", "Анимации")
         case .mouse:      localized("Focus and Mouse", "Фокус и мышь")
+        case .keys:       localized("Keyboard", "Клавиатура")
         case .fullscreen: localized("Real Fullscreen", "Полный экран")
         case .advanced:   localized("Advanced", "Дополнительно")
         }
@@ -26,6 +27,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .look:       "paintbrush"
         case .motion:     "wind"
         case .mouse:      "computermouse"
+        case .keys:       "keyboard"
         case .fullscreen: "arrow.up.left.and.arrow.down.right"
         case .advanced:   "gearshape.2"
         }

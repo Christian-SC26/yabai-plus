@@ -37,6 +37,16 @@ private final class App {
         }
     }
 
+    private func startKeys() {
+        model.keys.start { [model, settingsWindow] effect in
+            switch effect {
+            case .commands:   break
+            case .nextLayout: Task { await model.selectNextLayout() }
+            case .settings:   settingsWindow.show()
+            }
+        }
+    }
+
     private func showFirstWindow() {
         if LayoutChoiceWindow.isNeeded(for: model) {
             let window = LayoutChoiceWindow(model: model)
@@ -70,6 +80,7 @@ private final class App {
         Task {
             await model.applySavedSettings()
             app_config_loaded()
+            startKeys()
             await model.load()
             showFirstWindow()
         }

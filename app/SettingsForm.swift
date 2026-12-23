@@ -8,6 +8,7 @@ struct SettingsForm: View {
         Form {
             if section == .spaces { SpacesGroup(model: model) }
             SettingGroups(model: model, groups: section.groups)
+            if section == .keys { KeyGroups(keys: model.keys) }
             if section == .advanced { AdvancedGroup(model: model) }
         }
         .formStyle(.grouped)

@@ -17,7 +17,8 @@ Decided:
 - One application, one process: `yabai+.app`. The menu bar icon and the settings window (`app/`, Swift) are linked into its
   binary `yabai+` and run on the main thread. Beside it is `yabai-plus` (`src/client.c`), the command: it sends messages, and
   hands everything else to `yabai+`. It must not link any framework, or each key binding waits for it.
-- The app never writes to `yabairc`. Its changes go to `settings` beside it, which is applied after it.
+- The app never writes to `yabairc`. Its changes go to `settings` beside it, which is applied after it, and its key
+  bindings to `keys`. Those are off until somebody turns them on.
 
 Next, proposed but not started or confirmed:
 - Rules for applications as a table in the settings window.
@@ -25,7 +26,6 @@ Next, proposed but not started or confirmed:
   not been tried since it notarizes the application. The workflow writes the cask in the Homebrew tap, also untried, and needs
   the secret `HOMEBREW_TAP_DEPLOY_KEY`, which is not there yet.
 - A new name and icon. The user will choose both, the grey icon only fills in until then (`assets/icon/icon.svg`, `make icon`). Then everything is renamed at once, from `src/names.h` on.
-- Key bindings of its own.
 
 Tags, releases and pull requests only when the user asks for them.
 
@@ -34,7 +34,7 @@ Tags, releases and pull requests only when the user asks for them.
 Done: cleanup, renaming, slides of `scroll` and `accordion`, space slide and fade, `window_animation_duration`, windows
 that change their size in `scroll` and `accordion` (all animated in the Dock), remembered places of windows, and columns
 of `scroll` that are an accordion (`window --toggle column-accordion`), the menu and the settings window, and `yabai+.app`
-with windows for the first start (access, then the choice of a layout) and an example of `scroll`. The whole code was
+with windows for the first start (access, then the choice of a layout) and an example of `scroll`, and key bindings of its own. The whole code was
 searched for bugs and dead code. `CHANGELOG.md` was started anew for 1.0. What was changed and fixed before that, in
 detail, is in the one of commit `eb3c82d`, Unreleased.
 
@@ -68,6 +68,8 @@ Known gaps:
 - `NSRunningApplication` can keep the values from the launch for good, without a notification (2 of 12 starts). Ask a new one.
 - Mission Control belongs to the program WindowManager since macOS 27, not to the Dock. Its buttons can add and remove spaces
   with System Integrity Protection turned on (`app/MissionControl.swift`).
+- macOS has the arrow keys with ⌃, ⌃⇧ and ⌃⌥⇧ for itself, and never passes them on to a hot key (`HotKeys.ofSystem`). A key
+  press that is made up for a test needs the flags `fn` and `numericPad` for arrows, or no hot key gets it.
 - Never set a transform on a real window. When the Dock dies the window server takes it back, and the window is drawn far from
   its place. Only pictures of windows are scaled; the window is hidden with system alpha 0 in the meantime.
 - Windows of the Dock are above all others of their level. A picture covers more than its window did, hence `window_cover`.

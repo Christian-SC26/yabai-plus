@@ -21,7 +21,7 @@ final class Example: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]), let key = event.specialKey, let commands = Self.arrows[key] else { return event }
-            Task { await Self.runFirst(of: commands) }
+            Task { await Daemon.shared.sendFirst(of: commands.map { ["window"] + $0 }) }
             return nil
         }
         Task { await fill() }
@@ -97,11 +97,5 @@ final class Example: NSObject, NSApplicationDelegate {
     @discardableResult
     private func send(_ window: ExampleWindow, _ command: [String]) async -> Bool {
         (try? await Daemon.shared.send(["window", String(window.windowNumber)] + command)) != nil
-    }
-
-    private static func runFirst(of commands: [[String]]) async {
-        for command in commands {
-            if (try? await Daemon.shared.send(["window"] + command)) != nil { return }
-        }
     }
 }

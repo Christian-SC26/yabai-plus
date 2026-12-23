@@ -19,6 +19,10 @@ struct LayoutChoiceView: View {
                     LayoutCard(layout: layout, isSelected: choice.selected == layout) { choice.selected = layout }
                 }
             }
+            Toggle(isOn: $choice.usesKeys) {
+                Text(verbatim: localized("Go between windows with ⌃⌥ and the arrow keys, and move them with ⌘ as well", "Переходить между окнами клавишами ⌃⌥ и стрелками, а с ⌘ двигать окна"))
+            }
+            .toggleStyle(.checkbox)
             HStack {
                 Button(localized("Show an Example of Scroll", "Показать ленту на примере"), action: showExample)
                 Spacer()

@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Each line is what comes after `yabai-plus -m config`, such as `window_gap 8` or `--space 2 layout scroll`.
 struct SettingsFile {
-    private static let header = [
+    static let header = [
         localized("# Changed in the settings of yabai+, and applied after yabairc.", "# Изменено в настройках yabai+, применяется после yabairc."),
         localized("# Remove a line, or this file, to go back to what yabairc says.", "# Удалите строку или весь файл, чтобы вернуться к yabairc."),
     ]
@@ -12,10 +12,10 @@ struct SettingsFile {
     let url: URL
     private var lines: [String]
 
-    init(url: URL) {
+    init(url: URL, header: [String] = Self.header) {
         self.url = url
         let text = try? String(contentsOf: url, encoding: .utf8)
-        lines = text?.split(separator: "\n").map(String.init) ?? Self.header
+        lines = text?.split(separator: "\n").map(String.init) ?? header
     }
 
     var entries: [(key: String, value: String)] {

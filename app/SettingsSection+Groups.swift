@@ -9,6 +9,7 @@ extension SettingsSection {
         case .look:       Self.lookGroups
         case .motion:     Self.motionGroups
         case .mouse:      Self.mouseGroups
+        case .keys:       []
         case .fullscreen: Self.fullscreenGroups
         case .advanced:   Self.advancedGroups
         }

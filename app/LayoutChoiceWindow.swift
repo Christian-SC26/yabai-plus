@@ -40,6 +40,7 @@ final class LayoutChoiceWindow: NSObject, NSWindowDelegate {
 
     private func use() {
         model.set("layout", choice.selected.rawValue)
+        if choice.usesKeys { model.keys.isEnabled = true }
         window.close()
     }
 }

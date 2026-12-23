@@ -11,6 +11,7 @@ The first release will be 1.0. It continues the idea of [yabai](https://github.c
 ### What is in it
 - **An application**: `yabai+.app` shows at its first start what macOS has to allow, goes on by itself, and asks how to arrange the windows. It has an icon in the menu bar and a window with all settings, in English and Russian. The command `yabai-plus` in it only sends messages and takes about 2 ms
 - **Layouts**: `bsp`, `stack`, `float`, and two new ones. `scroll` is a row of columns that moves with focus or the trackpad, with one or several windows in a column, and `accordion` expands one window and keeps the title bars of the others in view
+- **Key bindings**: ⌃⌥ with the arrow keys goes between windows, and ⌘ as well moves them. There are 20 actions, each can get other keys in the settings, which also say when macOS uses them already. They are off until they are turned on, at the first start or in the settings, and kept in `~/.config/yabai-plus/keys`
 - **An example**: **Show an Example** in the menu fills a new space with colored windows in every kind of column of `scroll`, to try things with. It works with System Integrity Protection turned on as well
 - **Animations**: windows, columns and spaces move like a spring, on one thread at the refresh rate of the display, without access to Screen Recording
 - **Real fullscreen**: a window fills the whole display without a new space
