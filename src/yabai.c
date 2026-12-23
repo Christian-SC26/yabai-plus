@@ -174,7 +174,7 @@ static inline bool configure_settings_and_acquire_lock(void)
     if (fcntl(handle, F_SETLK, &lockfd) == -1) {
         lockfd.l_type = F_WRLCK;
         if (fcntl(handle, F_GETLK, &lockfd) != -1 && lockfd.l_pid > 0) {
-            warn("yabai-plus: another instance of yabai is already running (PID %d)! abort..\n", lockfd.l_pid);
+            warn("yabai-plus: another instance of yabai-plus is already running (PID %d)! abort..\n", lockfd.l_pid);
         } else {
             warn("yabai-plus: could not acquire lock-file! abort..\n");
         }
@@ -360,11 +360,6 @@ int main(int argc, char **argv)
         error("yabai-plus: could not start display manager! abort..\n");
     }
 
-    //
-    // NOTE: A failure here is not fatal. mouse_handler_begin warns once and keeps retrying in the background.
-    //
-    mouse_handler_begin(&g_mouse_state, MOUSE_EVENT_MASK);
-
     mission_control_observe();
 
     SLSRegisterConnectionNotifyProc(g_connection, connection_handler, 1327, NULL);
@@ -394,6 +389,13 @@ int main(int argc, char **argv)
     rfs_observe();
     check_for_newer_build();
     watch_accessibility_access();
+
+    //
+    // NOTE: A failure here is not fatal. mouse_handler_begin warns once and keeps retrying in the background.
+    // Its thread posts events right away, and the event loop would handle them while the windows and spaces are still
+    // being set up here. All other events come from the run loop of this thread.
+    //
+    mouse_handler_begin(&g_mouse_state, MOUSE_EVENT_MASK);
 
     if (!message_loop_begin(g_socket_file)) {
         error("yabai-plus: could not start message loop! abort..\n");
