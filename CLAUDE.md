@@ -57,6 +57,7 @@ Known gaps:
 - Never set a transform on a real window. When the Dock dies the window server takes it back, and the window is drawn far from
   its place. Only pictures of windows are scaled; the window is hidden with system alpha 0 in the meantime.
 - Windows of the Dock are above all others of their level. A picture covers more than its window did, hence `window_cover`.
+  Pictures fade out from the lowest to the highest, or the next picture shows through instead of the window.
 - Applications bring back a window that is off the display, or whose title bar is below it. 1 pt at a side edge is enough for
   it to stay (`view_scroll_hide_from_gaps`). Putting a window where its application does not leave it makes an endless loop.
 - `ts_buf` grows in place, so only the last one allocated can grow. Two that are filled in turns overwrite each other.

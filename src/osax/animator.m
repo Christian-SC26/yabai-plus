@@ -472,6 +472,8 @@ static void moving_window_start(CFTypeRef transaction, struct window_slide *slid
 //
 // The windows of the Dock are above all others of their level, whatever they are asked for. So the pictures are only in
 // order among themselves, and a window that does not move but is above one that does is covered with a picture of it too.
+// Below a picture that fades out, the next picture shows and not the window. So they go from the lowest to the highest: a
+// picture stays until there is none below it anymore.
 //
 // The window itself must not get a transform. When the Dock restarts, the window server takes back every transform that
 // it ever set, even one that puts the window where it belongs, and the window is then shown far from its place.
@@ -504,6 +506,8 @@ struct resizing_window
     double start;
     double fade_start;
     double fade; // from 0 to 1, the window fades in during the first half and the picture fades out during the second
+    double held; // of the fade, waiting for the pictures below
+    int order;   // from the highest to the lowest picture
 };
 
 static struct resizing_window resizing_windows[RESIZING_WINDOW_MAX];
@@ -513,6 +517,7 @@ struct window_cover
 {
     uint32_t wid;
     struct picture picture;
+    int order;
 };
 
 static struct window_cover window_covers[RESIZING_WINDOW_MAX];
@@ -688,15 +693,37 @@ static int window_cover_find(uint32_t wid)
     return -1;
 }
 
-// NOTE: a cover stays as long as anything moves, and its window stays where it is.
+static bool frame_overlaps(CGRect a, CGRect b)
+{
+    CGRect overlap = CGRectIntersection(a, b);
+    return !CGRectIsNull(overlap) && overlap.size.width > 1.0 && overlap.size.height > 1.0;
+}
+
+static bool resizing_window_is_above_picture(struct resizing_window *window)
+{
+    for (int i = 0; i < window_cover_count; ++i) {
+        if (window_covers[i].order > window->order && frame_overlaps(window_covers[i].picture.frame, window->frame)) return true;
+    }
+
+    for (int i = 0; i < resizing_window_count; ++i) {
+        if (resizing_windows[i].order > window->order && frame_overlaps(resizing_windows[i].frame, window->frame)) return true;
+    }
+
+    return false;
+}
+
+// NOTE: a cover stays as long as anything moves below it, and its window stays where it is.
 static void window_cover_tick(CFTypeRef transaction)
 {
     for (int i = window_cover_count - 1; i >= 0; --i) {
+        bool is_needed = false;
+        for (int j = 0; j < resizing_window_count; ++j) is_needed |= resizing_windows[j].order > window_covers[i].order;
+
         CGRect bounds;
         uint8_t is_ordered_in = 0;
         SLSWindowIsOrderedIn(SLSMainConnectionID(), window_covers[i].wid, &is_ordered_in);
         bool is_there = is_ordered_in && SLSGetWindowBounds(SLSMainConnectionID(), window_covers[i].wid, &bounds) == kCGErrorSuccess && CGRectEqualToRect(bounds, window_covers[i].picture.frame);
-        if (!is_there || !resizing_window_count) window_cover_remove(transaction, i);
+        if (!is_there || !is_needed) window_cover_remove(transaction, i);
     }
 }
 
@@ -718,14 +745,14 @@ static int copy_windows_on_screen(uint32_t *list, int max_count)
     return count;
 }
 
-//
-// NOTE: the windows that are above one that is going to move and in its way. The list is in the order of the display.
-//
 static bool animator_is_active(void)
 {
     return space_animation.is_running || moving_window_count || resizing_window_count || window_cover_count;
 }
 
+//
+// NOTE: the windows that are above one that is going to move and in its way. The list is in the order of the display.
+//
 static int find_windows_to_cover(uint32_t *window_list, int window_count, struct window_resize *list, uint32_t *moving_list, int count, uint32_t *result, int max_count)
 {
     int cid = SLSMainConnectionID();
@@ -807,23 +834,31 @@ static void resizing_window_tick(CFTypeRef transaction, double time)
             window->fade_start = time;
         }
 
-        window->fade = window->fade_start ? fmin((time - window->fade_start) / (window->duration * RESIZING_WINDOW_FADE), 1.0) : 0.0;
+        double progress = window->fade_start ? (time - window->fade_start) / (window->duration * RESIZING_WINDOW_FADE) : 0.0;
+        if (progress - window->held > 0.5 && resizing_window_is_above_picture(window)) window->held = progress - 0.5;
+
+        window->fade = fmin(progress - window->held, 1.0);
         if (window->fade >= 1.0 && t >= window->duration) {
             resizing_window_finish(transaction, i);
             continue;
         }
 
-        double fade = window->fade * window->fade * (3.0 - 2.0 * window->fade);
+        double fade = fmin(progress, 1.0);
+        fade = fade * fade * (3.0 - 2.0 * fade);
         window->frame = CGRectMake(window->x.x + fade * (bounds.origin.x    - window->to.origin.x),
                                    window->y.x + fade * (bounds.origin.y    - window->to.origin.y),
                                    window->w.x + fade * (bounds.size.width  - window->to.size.width),
                                    window->h.x + fade * (bounds.size.height - window->to.size.height));
-        if (window->fade_start) {
-            double shown = fmin(2.0 * window->fade, 1.0);
-            SLSTransactionSetWindowSystemAlpha(transaction, window->wid, shown);
-            picture_set_shadow(&window->picture, 1.0 - shown);
-        }
+        if (window->fade_start) SLSTransactionSetWindowSystemAlpha(transaction, window->wid, fmin(2.0 * window->fade, 1.0));
         picture_place(transaction, &window->picture, window->frame, fmin(2.0 - 2.0 * window->fade, 1.0));
+    }
+
+    window_cover_tick(transaction);
+
+    // NOTE: the shadow of the window can not be seen either as long as there is a picture between them.
+    for (int i = 0; i < resizing_window_count; ++i) {
+        struct resizing_window *window = &resizing_windows[i];
+        if (window->fade_start) picture_set_shadow(&window->picture, resizing_window_is_above_picture(window) ? 1.0 : 1.0 - fmin(2.0 * window->fade, 1.0));
     }
 }
 
@@ -900,6 +935,7 @@ static void resizing_window_start(CFTypeRef transaction, struct window_resize *r
     window->start       = 0;
     window->fade_start  = 0;
     window->fade        = 0;
+    window->held        = 0;
     SLSGetWindowBounds(SLSMainConnectionID(), window->wid, &window->bounds);
 
     spring_start(&window->x, window->frame.origin.x,    to.origin.x);
@@ -964,6 +1000,8 @@ static void resizing_window_list_start(struct window_resize *list, int count, do
     for (int i = window_count - 1; i >= 0; --i) {
         int moving = resizing_window_find(windows[i]);
         int cover  = window_cover_find(windows[i]);
+        if (moving != -1) resizing_windows[moving].order = i;
+        if (cover  != -1) window_covers[cover].order     = i;
         uint32_t picture = moving != -1 ? resizing_windows[moving].picture.wid : cover != -1 ? window_covers[cover].picture.wid : 0;
         if (picture) SLSTransactionOrderWindowGroup(transaction, picture, 1, 0);
     }
@@ -988,7 +1026,6 @@ static void animator_tick(double time)
             if (space_animation.is_running) space_animation_tick(transaction, time);
             moving_window_tick(transaction, time);
             resizing_window_tick(transaction, time);
-            window_cover_tick(transaction);
             SLSTransactionCommit(transaction, unused_picture_count ? 1 : 0);
             CFRelease(transaction);
             picture_release_unused();
