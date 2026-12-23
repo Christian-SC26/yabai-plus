@@ -382,6 +382,43 @@ ANGRY_TEST(keepsUserSpaceSwitchAndHandsFocusOnSpaceChangedRightAfterMissionContr
                      g_mock_front_process_wid == 0);
 }
 
+static uint32_t angry_front_switch_in_mission_control(uint32_t prev_wid, bool clicked)
+{
+    struct application prev_app = { .pid = 99961, .name = "prev" };
+    struct application next_app = { .pid = 99962, .name = "next" };
+    struct window prev_win = { .id = prev_wid, .application = &prev_app };
+    struct process next_process = { .pid = next_app.pid, .name = "next" };
+    table_add(&g_window_manager.application, &prev_app.pid, &prev_app);
+    table_add(&g_window_manager.application, &next_app.pid, &next_app);
+    table_add(&g_window_manager.window, &prev_win.id, &prev_win);
+
+    g_mock_dock_window_layer18 = true;
+    g_mock_ax_read = true;
+    g_mission_control_mode = MISSION_CONTROL_MODE_SHOW;
+    __atomic_store_n(&g_mission_control_prev_pid, prev_app.pid, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_mission_control_prev_wid, prev_win.id, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_mission_control_mouse_clicked, clicked, __ATOMIC_RELEASE);
+
+    EVENT_HANDLER_APPLICATION_FRONT_SWITCHED(&next_process, 0);
+
+    table_remove(&g_window_manager.window, &prev_win.id);
+    table_remove(&g_window_manager.application, &next_app.pid);
+    table_remove(&g_window_manager.application, &prev_app.pid);
+    return g_mock_front_process_wid;
+}
+
+ANGRY_TEST(revertsActivationInMissionControlWithoutClick)
+{
+    uint32_t front_wid = angry_front_switch_in_mission_control(99963, false);
+    ANGRY_ASSERT(front_wid == 99963, "expected an activation without a click to put the previous window back in front");
+}
+
+ANGRY_TEST(keepsActivationInMissionControlAfterClick)
+{
+    angry_front_switch_in_mission_control(99963, true);
+    ANGRY_ASSERT(g_mock_front_process_count == 0, "expected the activation of a clicked window to be kept");
+}
+
 ANGRY_TEST(ignoresDuplicateMissionControlExitAfterUserSpaceSwitch)
 {
     g_mock_dispatch_after = true;
@@ -616,6 +653,40 @@ ANGRY_TEST(postsVisibilityEventsFromConnectionHandlerWithoutNativeTabs)
                      hidden_wid == wid,
                      visible_type == SLS_WINDOW_VISIBLE,
                      visible_wid == wid);
+}
+
+ANGRY_TEST(raisesFocusedWindowInStackBeforeLayout)
+{
+    struct application app = { .pid = 4494 };
+    struct window top   = { .id = 94098, .application = &app };
+    struct window below = { .id = 94099, .application = &app };
+    struct window_node root = { .window_count = 2, .window_list = { top.id, below.id }, .window_order = { top.id, below.id } };
+    struct view view = { .sid = 0x7E575098ULL, .layout = VIEW_ACCORDION, .root = &root };
+    g_mock_active_space = view.sid;
+    table_add(&g_window_manager.window, &top.id, &top);
+    table_add(&g_window_manager.window, &below.id, &below);
+    table_add(&g_window_manager.managed_window, &below.id, &view);
+
+    uint32_t saved_focus = g_window_manager.focused_window_id;
+    uint32_t saved_last  = g_window_manager.last_window_id;
+    ProcessSerialNumber saved_psn = g_window_manager.focused_window_psn;
+    g_window_manager.focused_window_id = top.id;
+    g_linear_order_failed = false;
+    g_linear_order_list   = NULL;
+    window_did_receive_focus(&g_window_manager, &g_mouse_state, &below);
+    struct window_order order = ts_buf_len(g_linear_order_list) ? g_linear_order_list[0] : (struct window_order) {0};
+    g_linear_order_list = NULL;
+
+    g_window_manager.focused_window_id  = saved_focus;
+    g_window_manager.last_window_id     = saved_last;
+    g_window_manager.focused_window_psn = saved_psn;
+    table_remove(&g_window_manager.managed_window, &below.id);
+    table_remove(&g_window_manager.window, &below.id);
+    table_remove(&g_window_manager.window, &top.id);
+    ANGRY_ASSERT_ALL("expected the layout to put the window that lost focus behind the one that gained it",
+                     root.window_order[0] == below.id,
+                     order.wid == top.id,
+                     order.other_wid == below.id);
 }
 
 ANGRY_TEST(relayoutsAccordionWhenWindowReceivesFocus)

@@ -2297,6 +2297,71 @@ ANGRY_TEST(keepsWindowManagedAfterCrossSpaceWarp)
                      a_not_in_a);
 }
 
+ANGRY_TEST(swapsColumnsOnlyInScrollAndAccordionLayouts)
+{
+    struct angry_tiled_pair pair;
+    angry_tiled_pair_begin(&pair);
+    enum view_type saved_layout = pair.view->layout;
+    angry_place_window(pair.small.id, g_mock_active_space);
+    angry_place_window(pair.large.id, g_mock_active_space);
+
+    pair.view->layout = VIEW_BSP;
+    enum window_op_error bsp = window_manager_swap_window_column(&g_space_manager, &pair.small, &pair.large);
+    pair.view->layout = VIEW_SCROLL;
+    enum window_op_error itself = window_manager_swap_window_column(&g_space_manager, &pair.small, &pair.small);
+    enum window_op_error scroll = window_manager_swap_window_column(&g_space_manager, &pair.small, &pair.large);
+    bool swapped = pair.left.window_list[0] == pair.large.id && pair.right.window_list[0] == pair.small.id;
+    pair.view->layout = VIEW_ACCORDION;
+    enum window_op_error accordion = window_manager_swap_window_column(&g_space_manager, &pair.small, &pair.large);
+    bool swapped_back = pair.left.window_list[0] == pair.small.id && pair.right.window_list[0] == pair.large.id;
+
+    pair.view->layout = saved_layout;
+    angry_tiled_pair_end(&pair);
+
+    ANGRY_ASSERT_ALL("expected columns to be swapped in the scroll and accordion layouts, and an error for another layout and the same column",
+                     accordion == WINDOW_OP_ERROR_SUCCESS,
+                     swapped_back,
+                     bsp == WINDOW_OP_ERROR_INVALID_SRC_VIEW,
+                     itself == WINDOW_OP_ERROR_SAME_STACK,
+                     scroll == WINDOW_OP_ERROR_SUCCESS,
+                     swapped);
+}
+
+ANGRY_TEST(movesWholeStackWhenAccordionChanges)
+{
+    struct angry_tiled_pair pair;
+    angry_tiled_pair_begin(&pair);
+    enum view_type saved_layout = pair.view->layout;
+    uint32_t saved_focus = g_window_manager.focused_window_id;
+    struct window below = { .id = 9363, .frame = { { 7, 7 }, { 50, 50 } } };
+    table_add(&g_window_manager.window, &below.id, &below);
+    uint32_t managed[] = { pair.small.id, pair.large.id, below.id };
+    for (int i = 0; i < 3; ++i) table_add(&g_window_manager.managed_window, &managed[i], pair.view);
+    pair.left.window_count   = 2;
+    pair.left.window_list[1] = pair.left.window_order[1] = below.id;
+    pair.view->layout = VIEW_ACCORDION;
+    g_window_manager.focused_window_id = pair.large.id;
+    angry_place_window(pair.small.id, g_mock_active_space);
+    angry_place_window(pair.large.id, g_mock_active_space);
+
+    window_manager_swap_window(&g_space_manager, &g_window_manager, &pair.small, &pair.large);
+    struct area area = pair.right.area;
+    bool in_stack = pair.right.window_count == 2 && pair.right.window_order[1] == below.id;
+
+    pair.view->layout = saved_layout;
+    g_window_manager.focused_window_id = saved_focus;
+    for (int i = 0; i < 3; ++i) table_remove(&g_window_manager.managed_window, &managed[i]);
+    table_remove(&g_window_manager.window, &below.id);
+    angry_tiled_pair_end(&pair);
+
+    ANGRY_ASSERT_ALL("expected the window below the top of the stack to go to its new place as well",
+                     in_stack,
+                     pair.small.frame.origin.y == area.y,
+                     below.frame.origin.x == area.x && below.frame.origin.y == area.y,
+                     pair.small.placed_size.width == area.w,
+                     CGSizeEqualToSize(below.placed_size, pair.small.placed_size));
+}
+
 ANGRY_TEST(relayoutsAccordionViewAfterSameSpaceSwap)
 {
     struct angry_tiled_pair pair;

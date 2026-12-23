@@ -2,12 +2,12 @@
 .\"     Title: yabai-plus
 .\"    Author: [see the "AUTHOR(S)" section]
 .\" Generator: Asciidoctor 2.0.26
-.\"      Date: 2026-12-22
+.\"      Date: 2026-12-23
 .\"    Manual: yabai-plus Manual
 .\"    Source: yabai-plus
 .\"  Language: English
 .\"
-.TH "YABAI\-PLUS" "1" "2026-12-22" "yabai\-plus" "yabai\-plus Manual"
+.TH "YABAI\-PLUS" "1" "2026-12-23" "yabai\-plus" "yabai\-plus Manual"
 .ie \n(.g .ds Aq \(aq
 .el       .ds Aq '
 .ss \n[.ss] 0
@@ -774,7 +774,7 @@ Print the current BSP tree layout, padding, and gaps of the selected space as JS
 .sp
 \fB\-\-save\-session\fP [\fI<NAME_OR_PATH>\fP]
 .RS 4
-Save the complete workspace session across all displays and spaces (layouts, paddings, gaps, and open applications) to a JSON file.
+Save the complete workspace session across all displays and spaces (layouts, paddings, gaps, open applications, and the columns of the scroll layout) to a JSON file.
 .br
 If an argument is not provided, saves to \f(CR~/.config/yabai\-plus/layouts/session.json\fP.
 .br
@@ -847,6 +847,15 @@ Send the selected window to the given space.
 \fB\-\-swap\fP \fI<WINDOW_SEL>\fP
 .RS 4
 Swap position of the selected window and the given window.
+.br
+In the scroll layout the columns stay where they are, only the two windows change places.
+.RE
+.sp
+\fB\-\-swap\-column\fP \fI<WINDOW_SEL>\fP
+.RS 4
+Swap the column of the selected window with the column of the given window, with all the windows in them.
+.br
+Use \fIprev\fP or \fInext\fP to move a column by one place; with \fBfocus_loop\fP the first and the last one change places as well. In the accordion layout, where every window or stack has its own place, those change places. It only applies to the scroll and accordion layouts.
 .RE
 .sp
 \fB\-\-warp\fP \fI<WINDOW_SEL>\fP
@@ -898,7 +907,7 @@ If type is \fIrel\fP the split ratio of the selected window is changed by \fIdr\
 A positive/negative delta will increase/decrease the size of the left\-child.
 .RE
 .sp
-\fB\-\-toggle\fP \fIfloat|sticky|pip|shadow|split|zoom\-parent|zoom\-fullscreen|zoom\-peek|column|windowed\-fullscreen|native\-fullscreen|real\-fullscreen|expose|<LABEL>\fP
+\fB\-\-toggle\fP \fIfloat|sticky|pip|shadow|split|zoom\-parent|zoom\-fullscreen|zoom\-peek|column|column\-accordion|windowed\-fullscreen|native\-fullscreen|real\-fullscreen|expose|<LABEL>\fP
 .RS 4
 Toggle the given property of the selected window.
 .br
@@ -907,6 +916,8 @@ Toggle the given property of the selected window.
 \fIzoom\-peek\fP is like zoom\-fullscreen in the scroll layout, but leaves \fBscroll_peek_width\fP at both sides where the next columns show. It only applies to the scroll layout.
 .br
 \fIcolumn\fP moves the window into the column before it, below the windows there, or gives it a column of its own again. The first window joins the next column. It only applies to the scroll layout.
+.br
+\fIcolumn\-accordion\fP turns the column of the window into an accordion, which gives the focused window of the column most of the height and leaves \fBaccordion_ribbon_width\fP of the others visible above and below it, or back into one whose windows share the height. It only applies to a column of several windows in the scroll layout.
 .br
 \fIreal\-fullscreen\fP stretches the window across its whole display, menu bar and notch included, on the space it is on. yabai\-plus loads real\-fullscreen into the app first (see \-\-load\-rfs); apps whose signature uses library\-validation refuse it unless the boot\-args contain amfi_get_out_of_my_way=1. Once loaded, the green button and ctrl+cmd+f toggle it as well. A managed window in real\-fullscreen is no longer managed until it leaves.
 .br

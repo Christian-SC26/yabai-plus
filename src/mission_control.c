@@ -1,3 +1,12 @@
+enum mission_control_mode
+{
+    MISSION_CONTROL_MODE_INACTIVE           = 0,
+    MISSION_CONTROL_MODE_SHOW               = 1,
+    MISSION_CONTROL_MODE_SHOW_ALL_WINDOWS   = 2,
+    MISSION_CONTROL_MODE_SHOW_FRONT_WINDOWS = 3,
+    MISSION_CONTROL_MODE_SHOW_DESKTOP       = 4
+};
+
 extern struct event_loop g_event_loop;
 extern enum mission_control_mode g_mission_control_mode;
 extern volatile uint64_t __last_cmd_tab_time;
@@ -39,11 +48,33 @@ static inline bool mission_control_user_focused_space_since_exit(void)
     return exit_time && focus_time > exit_time;
 }
 
+//
+// NOTE: kept at file scope rather than inside mission_control_is_active, so that
+// the test suite can start every test without a cached Mission Control state.
+//
+static struct {
+    uint64_t last_check_time;
+    uint64_t absent_start_time;
+    bool cached_state;
+} g_mission_control_active_cache;
+
 static void mission_control_record_state_on_thread(bool on_event_tap)
 {
     __atomic_store_n(&g_mission_control_user_space_focus_time, 0, __ATOMIC_RELEASE);
 
-    if (!__atomic_load_n(&g_mission_control_prev_sid, __ATOMIC_RELAXED)) {
+    //
+    // NOTE: The state is kept for a moment after Mission Control closes, and still applies if it is opened again
+    // after a cancellation. A click made a choice, so when it opens again after one, forget the click and record
+    // what the user chose. A swipe that begins may not open it, so leave that to the enter event. The exit can also
+    // be reported while the overlay is still on screen, which then looks like opening again: only believe it once
+    // the overlay was seen gone.
+    //
+
+    bool reopened_after_click = !on_event_tap && g_mission_control_mode == MISSION_CONTROL_MODE_INACTIVE &&
+                                !g_mission_control_active_cache.cached_state &&
+                                __atomic_load_n(&g_mission_control_mouse_clicked, __ATOMIC_RELAXED);
+
+    if (!__atomic_load_n(&g_mission_control_prev_sid, __ATOMIC_RELAXED) || reopened_after_click) {
         uint32_t wid = g_window_manager.focused_window_id ? g_window_manager.focused_window_id : g_window_manager.last_window_id;
         uint64_t sid = g_space_manager.current_space_id;
         pid_t pid = g_process_manager.front_pid;
@@ -125,15 +156,6 @@ static CONNECTION_CALLBACK(connection_handler)
 }
 #pragma clang diagnostic pop
 
-enum mission_control_mode
-{
-    MISSION_CONTROL_MODE_INACTIVE           = 0,
-    MISSION_CONTROL_MODE_SHOW               = 1,
-    MISSION_CONTROL_MODE_SHOW_ALL_WINDOWS   = 2,
-    MISSION_CONTROL_MODE_SHOW_FRONT_WINDOWS = 3,
-    MISSION_CONTROL_MODE_SHOW_DESKTOP       = 4
-};
-
 static const char *mission_control_mode_str[] = {
     [MISSION_CONTROL_MODE_INACTIVE]           = "inactive",
     [MISSION_CONTROL_MODE_SHOW]               = "show",
@@ -203,16 +225,6 @@ void mission_control_unobserve(void)
         CFRelease(g_mission_control_observer.ref);
     }
 }
-
-//
-// NOTE: kept at file scope rather than inside mission_control_is_active, so that
-// the test suite can start every test without a cached Mission Control state.
-//
-static struct {
-    uint64_t last_check_time;
-    uint64_t absent_start_time;
-    bool cached_state;
-} g_mission_control_active_cache;
 
 static inline bool mission_control_is_active(void)
 {

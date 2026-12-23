@@ -1854,10 +1854,18 @@ static uint64_t view_scroll_order_hash(struct view *view)
     return hash;
 }
 
+static void view_order_stacked_windows(struct view *view)
+{
+    for (struct window_node *node = window_node_find_first_leaf(view->root); node; node = window_node_find_next_leaf(node)) {
+        for (int i = 1; i < node->window_count; ++i) view_order_window_below(node->window_order[i], node->window_order[i - 1]);
+    }
+}
+
 static void view_order_linear_windows(struct view *view)
 {
     if (view->layout != VIEW_SCROLL) {
         view_order_linear_windows_once(view, 0);
+        view_order_stacked_windows(view);
         return;
     }
 
@@ -1877,6 +1885,7 @@ static void view_order_linear_windows(struct view *view)
     }
 
     view_order_linear_windows_once(view, count ? window_list[count - 1] : 0);
+    view_order_stacked_windows(view);
 
     memcpy(view->scroll_in_view, window_list, sizeof(uint32_t) * count);
     view->scroll_in_view_count = count;
@@ -2445,6 +2454,50 @@ void view_scroll_swap_places(struct window_node *a_node, struct window_node *b_n
     else      window_node_forget_column(a_node);
     if (b_id) window_node_set_column_place(b_node, b_id, b_height);
     else      window_node_forget_column(b_node);
+}
+
+uint32_t view_scroll_column_edge_window(struct view *view, uint32_t window_id, bool last)
+{
+    struct window_node *node = view_find_window_node(view, window_id);
+    if (!node) return 0;
+
+    return (last ? window_node_column_last(node) : window_node_column_first(node))->window_order[0];
+}
+
+//
+// NOTE: swaps two columns with all their windows. In the accordion layout every leaf is a column. Width, heights and zoom belong to the windows, so they go along. The
+// columns in between stay as they are. Returns false if both windows are in the same column.
+//
+bool view_scroll_swap_columns(struct view *view, uint32_t window_id, uint32_t other_id)
+{
+    struct window_node *node  = view_find_window_node(view, window_id);
+    struct window_node *other = view_find_window_node(view, other_id);
+    if (!node || !other || node == other || view_scroll_nodes_share_column(node, other)) return false;
+
+    int index, other_index;
+    view_linear_leaf_state(view, window_id, &index);
+    view_linear_leaf_state(view, other_id, &other_index);
+    struct window_node *left  = window_node_column_first(index < other_index ? node : other);
+    struct window_node *right = window_node_column_first(index < other_index ? other : node);
+
+    // NOTE: the leaves stay where they are and their windows move, so remember the windows.
+    uint32_t *left_list = NULL, *right_list = NULL;
+    for_each_in_column(member, left)  ts_buf_push(left_list, member->window_order[0]);
+    for_each_in_column(member, right) ts_buf_push(right_list, member->window_order[0]);
+
+    struct window_node *before_right = window_node_find_prev_leaf(right);
+    uint32_t after_id = before_right == window_node_column_last(left) ? 0 : before_right->window_order[0];
+
+    for (int i = 0; i < ts_buf_len(right_list); ++i) {
+        view_linear_move_node(view, right_list[i], left_list[0], true);
+    }
+
+    for (int i = 0; after_id && i < ts_buf_len(left_list); ++i) {
+        view_linear_move_node(view, left_list[i], after_id, false);
+        after_id = left_list[i];
+    }
+
+    return true;
 }
 
 void view_scroll_reset_columns(struct view *view)
@@ -3071,19 +3124,40 @@ static struct window_resize *view_show_resizes(struct view *view, uint32_t did)
 {
     struct window_resize *list = NULL;
     for (struct window_node *node = window_node_find_first_leaf(view->root); node; node = window_node_find_next_leaf(node)) {
-        struct window *window = window_node_is_occupied(node) ? window_manager_find_window(&g_window_manager, node->window_order[0]) : NULL;
-        if (!window) continue;
-
-        CGRect frame;
         struct area area = window_node_window_area(node);
-        if (SLSGetWindowBounds(g_connection, window->id, &frame) != kCGErrorSuccess) continue;
-        if (window_is_on_other_display(frame, did) || !view_can_show_resize(node, window, area, frame)) continue;
+        for (int i = 0; i < node->window_count; ++i) {
+            struct window *window = window_manager_find_window(&g_window_manager, node->window_order[i]);
+            if (!window) continue;
 
-        ts_buf_push(list, ((struct window_resize) { window->id, area.x, area.y, area.w, area.h }));
+            CGRect frame;
+            if (SLSGetWindowBounds(g_connection, window->id, &frame) != kCGErrorSuccess) continue;
+            if (window_is_on_other_display(frame, did) || !view_can_show_resize(node, window, area, frame)) continue;
+
+            ts_buf_push(list, ((struct window_resize) { window->id, area.x, area.y, area.w, area.h }));
+        }
     }
 
     if (!list || !scripting_addition_resize_window_list(list, ts_buf_len(list), g_window_manager.layout_animation_duration)) return NULL;
     return list;
+}
+
+//
+// NOTE: takes a window that is shown as a picture out of the layout, until view_set_late_sizes gives it its size.
+//
+static bool view_add_late_size(struct window_resize *resize_list, struct window_late_size *list, int *count, struct window *window, struct area area, float fit_x, float fit_y)
+{
+    for (int i = 0; i < ts_buf_len(resize_list); ++i) {
+        if (resize_list[i].wid != window->id) continue;
+
+        window->slide_end    = 0;
+        window->placed_x     = area.x;
+        window->placed_y     = area.y;
+        window->frame.origin = CGPointMake(area.x, area.y);
+        list[(*count)++] = (struct window_late_size) { window, area, fit_x, fit_y };
+        return true;
+    }
+
+    return false;
 }
 
 static void view_set_late_sizes(uint32_t did, struct window_late_size *list, int count)
@@ -3104,6 +3178,61 @@ static void view_set_late_sizes(uint32_t did, struct window_late_size *list, int
         slide_list[slide_count++] = (struct window_slide) { .wid = window->id, .is_jump = true, .end_x = area.x, .end_y = area.y, .w = area.w, .h = area.h };
     }
     if (slide_count) window_manager_slide_windows(did, NULL, 0, slide_list, slide_count);
+}
+
+//
+// NOTE: the other windows of a stack belong right behind the one on top. They go along with it when it slides, and are put
+// there at once otherwise. Left where they were, they would show at a place that another window has by now.
+//
+static void view_flush_stacked_windows(struct view *view, struct window_node *node, struct area area, CGRect top_frame, struct window_slide *top, bool top_slides, struct window_slide **slide_list,
+                                       struct window_resize *resize_list, struct window_late_size *late_list, int *late_count)
+{
+    uint32_t view_did = view->sid ? space_display_id(view->sid) : 0;
+
+    for (int i = 1; i < node->window_count; ++i) {
+        struct window *window = window_manager_find_window(&g_window_manager, node->window_order[i]);
+        if (!window) continue;
+
+        CGRect frame = window->frame;
+        SLSGetWindowBounds(g_connection, window->id, &frame);
+
+        bool same_size = fabs(frame.size.width - area.w) < 1.0 && fabs(frame.size.height - area.h) < 1.0;
+        if (same_size || window->placed_size.width != area.w || window->placed_size.height != area.h) window->placed_attempts = 0;
+        window->placed_size = CGSizeMake(area.w, area.h);
+
+        struct window_slide slide = *top;
+        slide.wid = window->id;
+
+        bool is_elsewhere = view_did && window_is_on_other_display(frame, view_did);
+        if (is_elsewhere || (!same_size && window->placed_attempts < WINDOW_PLACED_MAX_ATTEMPTS)) {
+            float max_x = view->root->area.x + view->root->area.w - area.w;
+            float fit_x = max(min(area.x, max_x), view->root->area.x);
+            float fit_y = view->layout == VIEW_SCROLL ? min(node->area.y, view->root->area.y + view->root->area.h - area.h) : view->root->area.y;
+            if (view_add_late_size(resize_list, late_list, late_count, window, area, fit_x, fit_y)) continue;
+            if (slide.is_bounded) fit_x = window_slide_bound_x(&slide, fit_x, frame.size.width);
+
+            window_manager_set_window_frame(window, fit_x, fit_y, area.w, area.h);
+            window_add_requested_width(window, area.w);
+            if (!is_elsewhere) ++window->placed_attempts;
+            if (!same_size) view_schedule_placed_check(window->id);
+        }
+
+        if (!top_slides) {
+            slide.is_jump = true;
+            slide.is_held = false;
+        }
+
+        CGPoint place = top_slides ? CGPointMake(area.x, area.y) : top_frame.origin;
+        bool in_place = fabs(frame.origin.x - place.x) < 1.0 && fabs(frame.origin.y - place.y) < 1.0;
+        if (!in_place || !same_size || is_elsewhere || window->is_parked != node->is_parked) ts_buf_push(*slide_list, slide);
+
+        if (node->is_parked && !window->is_parked) window->parked_time = read_os_timer();
+        window->is_parked    = node->is_parked;
+        window->parked_x     = node->parked_x;
+        window->placed_x     = area.x;
+        window->placed_y     = area.y;
+        window->frame.origin = CGPointMake(area.x, area.y);
+    }
 }
 
 //
@@ -3208,19 +3337,13 @@ static void view_flush_linear(struct view *view)
         // application does not want the size.
         //
         bool is_elsewhere = view_did && window_is_on_other_display(frame, view_did);
-        bool is_late = false;
-        for (int i = 0; i < ts_buf_len(resize_list); ++i) is_late |= resize_list[i].wid == window->id;
         if (is_elsewhere || (!same_size && window->placed_attempts < WINDOW_PLACED_MAX_ATTEMPTS)) {
             float max_x = view->root->area.x + view->root->area.w - area.w;
             float fit_x = max(min(area.x, max_x), view->root->area.x);
             float fit_y = view->layout == VIEW_SCROLL ? min(node->area.y, view->root->area.y + view->root->area.h - area.h) : view->root->area.y;
 
-            if (is_late) {
-                window->slide_end    = 0;
-                window->placed_x     = area.x;
-                window->placed_y     = area.y;
-                window->frame.origin = CGPointMake(area.x, area.y);
-                late_list[late_count++] = (struct window_late_size) { window, area, fit_x, fit_y };
+            if (view_add_late_size(resize_list, late_list, &late_count, window, area, fit_x, fit_y)) {
+                view_flush_stacked_windows(view, node, area, CGRectMake(area.x, area.y, area.w, area.h), &slide, false, &slide_list, resize_list, late_list, &late_count);
                 continue;
             }
 
@@ -3297,7 +3420,9 @@ static void view_flush_linear(struct view *view)
             slide.is_jump = true;
         }
 
-        if (!same_origin || !same_size || is_elsewhere || window->is_parked != node->is_parked || is_tracked) ts_buf_push(slide_list, slide);
+        bool slides = !same_origin || !same_size || is_elsewhere || window->is_parked != node->is_parked || is_tracked;
+        if (slides) ts_buf_push(slide_list, slide);
+        view_flush_stacked_windows(view, node, area, frame, &slide, slides, &slide_list, resize_list, late_list, &late_count);
 
         window->is_parked    = node->is_parked;
         window->parked_x     = node->parked_x;
@@ -3324,16 +3449,21 @@ static void view_flush_linear(struct view *view)
     g_linear_order_failed = true;
     view->scroll_order_hash = 0;
     for (struct window_node *node = window_node_find_first_leaf(view->root); node; node = window_node_find_next_leaf(node)) {
-        struct window *window = window_node_is_occupied(node) ? window_manager_find_window(&g_window_manager, node->window_order[0]) : NULL;
-        if (!window || !node->is_parked) continue;
+        if (!window_node_is_occupied(node) || !node->is_parked) continue;
 
-        node->is_parked      = false;
-        node->placed.x       = node->parked_x;
-        node->placed.y       = node->parked_y;
-        window->is_parked    = false;
-        window->placed_x     = node->placed.x;
-        window->placed_y     = node->placed.y;
-        window->frame.origin = CGPointMake(node->placed.x, node->placed.y);
+        node->is_parked = false;
+        node->placed.x  = node->parked_x;
+        node->placed.y  = node->parked_y;
+
+        for (int i = 0; i < node->window_count; ++i) {
+            struct window *window = window_manager_find_window(&g_window_manager, node->window_order[i]);
+            if (!window) continue;
+
+            window->is_parked    = false;
+            window->placed_x     = node->placed.x;
+            window->placed_y     = node->placed.y;
+            window->frame.origin = CGPointMake(node->placed.x, node->placed.y);
+        }
     }
 
     for (int i = 0; i < ts_buf_len(slide_list); ++i) {

@@ -709,6 +709,97 @@ ANGRY_TEST(swapsScrollWindowsButNotTheirColumns)
                      swapped, shares, shared_w == 495.0f, other_w < 300.0f);
 }
 
+ANGRY_TEST(swapsScrollColumnsWithAllTheirWindows)
+{
+    struct angry_scroll_windows test;
+    angry_scroll_windows_begin(&test);
+    view_scroll_join_column(&test.cols.view, 8102, 8101, false);
+    window_node_update(&test.cols.view, &test.cols.root);
+    view_scroll_resize_row(&test.cols.first, 100, false);
+    test.window[2].column_width = 0.3f;
+
+    // NOTE: the lower window is the one that is given, and the column goes with it.
+    bool did_swap = view_scroll_swap_columns(&test.cols.view, 8102, 8103);
+    window_node_update(&test.cols.view, &test.cols.root);
+    bool in_order = test.cols.first.window_order[0] == 8103 && test.cols.second.window_order[0] == 8101 && test.cols.third.window_order[0] == 8102;
+    struct area other = test.cols.first.area, upper = test.cols.second.area, lower = test.cols.third.area;
+
+    angry_scroll_windows_end(&test);
+
+    ANGRY_ASSERT_ALL("expected the column of two windows behind the other one, both with the size they had",
+                     did_swap, in_order,
+                     other.w < 300.0f && other.h == 600.0f,
+                     upper.x == lower.x && upper.x > other.x && upper.w == 495.0f,
+                     upper.h == 395.0f && lower.h == 195.0f);
+}
+
+ANGRY_TEST(findsWindowAtEitherEndOfScrollColumn)
+{
+    struct angry_scroll_windows test;
+    angry_scroll_windows_begin(&test);
+    view_scroll_join_column(&test.cols.view, 8102, 8101, false);
+    uint32_t last  = view_scroll_column_edge_window(&test.cols.view, 8101, true);
+    uint32_t first = view_scroll_column_edge_window(&test.cols.view, 8102, false);
+    uint32_t alone = view_scroll_column_edge_window(&test.cols.view, 8103, true);
+    angry_scroll_windows_end(&test);
+
+    ANGRY_ASSERT_ALL("expected the lowest and the highest window of the column, and a window that is alone itself", last == 8102, first == 8101, alone == 8103);
+}
+
+ANGRY_TEST(ordersWindowsOfStackBehindTheOneOnTop)
+{
+    struct angry_scroll_windows test;
+    angry_scroll_windows_begin(&test);
+    test.cols.second.window_count   = 2;
+    test.cols.second.window_list[1] = test.cols.second.window_order[1] = 8104;
+
+    g_linear_order_failed = false;
+    g_linear_order_list   = NULL;
+    view_order_linear_windows(&test.cols.view);
+    int count = ts_buf_len(g_linear_order_list);
+    struct window_order last = count ? g_linear_order_list[count - 1] : (struct window_order) {0};
+    g_linear_order_list = NULL;
+
+    angry_scroll_windows_end(&test);
+
+    ANGRY_ASSERT_ALL("expected the other window of the stack to be put right behind the one on top, after everything else",
+                     last.wid == 8104, last.order == -1, last.other_wid == 8102);
+}
+
+ANGRY_TEST(keepsScrollColumnsBetweenSwappedOnes)
+{
+    struct window_node leaf[6] = {0}, branch[5] = {0};
+    struct window window[6] = {0};
+    struct view view = { .layout = VIEW_SCROLL, .root = &branch[0] };
+    for (int i = 0; i < 6; ++i) {
+        window[i].id = 8111 + i;
+        window[i].column_id = (uint32_t[]) { 9001, 9001, 9002, 9002, 0, 9003 }[i];
+        table_add(&g_window_manager.window, &window[i].id, &window[i]);
+        leaf[i].window_count = 1;
+        leaf[i].window_list[0] = leaf[i].window_order[0] = window[i].id;
+        leaf[i].parent = &branch[min(i, 4)];
+        if (i == 5) continue;
+        branch[i].left  = &leaf[i];
+        branch[i].right = i == 4 ? &leaf[5] : &branch[i + 1];
+        if (i) branch[i].parent = &branch[i - 1];
+    }
+
+    // NOTE: [1/2] [3/4] [5] [6] becomes [5] [3/4] [1/2] [6], and then [5] [1/2] [3/4] [6].
+    uint32_t apart[6], adjacent[6];
+    view_scroll_swap_columns(&view, 8115, 8112);
+    for (int i = 0; i < 6; ++i) apart[i] = leaf[i].window_order[0];
+    view_scroll_swap_columns(&view, 8111, 8114);
+    for (int i = 0; i < 6; ++i) adjacent[i] = leaf[i].window_order[0];
+    bool rejects_itself = !view_scroll_swap_columns(&view, 8113, 8114) && !view_scroll_swap_columns(&view, 8115, 8115);
+
+    for (int i = 0; i < 6; ++i) table_remove(&g_window_manager.window, &window[i].id);
+
+    ANGRY_ASSERT_ALL("expected two columns to change places and everything else to stay in order",
+                     !memcmp(apart,    (uint32_t[]) { 8115, 8113, 8114, 8111, 8112, 8116 }, sizeof(apart)),
+                     !memcmp(adjacent, (uint32_t[]) { 8115, 8111, 8112, 8113, 8114, 8116 }, sizeof(adjacent)),
+                     rejects_itself);
+}
+
 ANGRY_TEST(hidesParkedScrollWindowBehindRowThatCoversIt)
 {
     struct angry_scroll_windows test;

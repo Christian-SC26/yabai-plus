@@ -360,6 +360,8 @@ bool view_scroll_toggle_column(struct view *view, uint32_t window_id);
 bool view_scroll_toggle_column_accordion(struct view *view, uint32_t window_id);
 bool view_scroll_order_folded(struct view *view, struct window_node *node, uint32_t window_id);
 void view_scroll_swap_places(struct window_node *a_node, struct window_node *b_node);
+uint32_t view_scroll_column_edge_window(struct view *view, uint32_t window_id, bool last);
+bool view_scroll_swap_columns(struct view *view, uint32_t window_id, uint32_t other_id);
 bool view_scroll_order_uncovered(struct view *view, struct window_node *node, uint32_t window_id);
 
 static inline struct area window_node_window_area(struct window_node *node)

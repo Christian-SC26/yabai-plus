@@ -146,6 +146,36 @@ ANGRY_TEST(ignoresSpaceFocusCommandWhenMissionControlNeverExited) {
     ANGRY_ASSERT(!result, "expected no user choice to be recorded before Mission Control has exited once");
 }
 
+static bool angry_records_again_after_click(enum mission_control_mode mode, bool on_event_tap)
+{
+    g_mission_control_mode = mode;
+    __atomic_store_n(&g_mission_control_prev_sid, 777, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_mission_control_mouse_clicked, true, __ATOMIC_RELEASE);
+    g_space_manager.current_space_id = 888;
+    mission_control_record_state_on_thread(on_event_tap);
+    return g_mission_control_prev_sid == 888 && !g_mission_control_mouse_clicked;
+}
+
+ANGRY_TEST(recordsMissionControlStateAgainWhenReopenedAfterClick) {
+    ANGRY_ASSERT(angry_records_again_after_click(MISSION_CONTROL_MODE_INACTIVE, false), "expected a click to be forgotten when Mission Control opens again");
+}
+
+ANGRY_TEST(keepsMissionControlClickUntilMissionControlOpensAgain) {
+    bool forgotten = angry_records_again_after_click(MISSION_CONTROL_MODE_SHOW, false) ||
+                     angry_records_again_after_click(MISSION_CONTROL_MODE_INACTIVE, true);
+    ANGRY_ASSERT(!forgotten, "expected a click to be kept while Mission Control is open, and by a swipe that may not open it");
+}
+
+ANGRY_TEST(keepsMissionControlClickWhenExitIsReportedBeforeOverlayIsGone) {
+    g_mock_dock_window_layer18 = true;
+    g_mission_control_active_cache.cached_state = true;
+    __atomic_store_n(&g_mission_control_prev_sid, 777, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_mission_control_mouse_clicked, true, __ATOMIC_RELEASE);
+    g_space_manager.current_space_id = 888;
+    mission_control_is_active();
+    ANGRY_ASSERT(g_mission_control_mouse_clicked, "expected a click to be kept while the Mission Control overlay is still closing");
+}
+
 ANGRY_TEST(clearsUserSpaceFocusTimeWhenMissionControlRecordsNewSession) {
     __atomic_store_n(&g_mission_control_prev_sid, 777, __ATOMIC_RELEASE);
     __atomic_store_n(&g_mission_control_exit_time, 1000, __ATOMIC_RELEASE);

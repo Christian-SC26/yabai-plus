@@ -1132,6 +1132,10 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(togglesScrollWindowOutOfColumnAndBackIn)                        \
     ANGRY_ENTRY(resizesRowsOfScrollColumnAgainstEachOther)                      \
     ANGRY_ENTRY(swapsScrollWindowsButNotTheirColumns)                           \
+    ANGRY_ENTRY(swapsScrollColumnsWithAllTheirWindows)                          \
+    ANGRY_ENTRY(findsWindowAtEitherEndOfScrollColumn)                           \
+    ANGRY_ENTRY(ordersWindowsOfStackBehindTheOneOnTop)                          \
+    ANGRY_ENTRY(keepsScrollColumnsBetweenSwappedOnes)                           \
     ANGRY_ENTRY(doesNotReuniteScrollColumnThatWasSplitByAnotherWindow)          \
     ANGRY_ENTRY(tellsWhereScrolledWindowIsGoingToBe)                            \
     ANGRY_ENTRY(keepsScrollOffsetOnUpdateUntilFocusIsFollowedAgain)             \
@@ -1161,6 +1165,7 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(doesNotPutAWindowBackInAColumnItWasTakenOutOf)                  \
     ANGRY_ENTRY(findsRanksForNewWindowsBetweenKnownOnes)                        \
     ANGRY_ENTRY(readsPlacesOfWindowsBackForTheSameWindowsOnly)                  \
+    ANGRY_ENTRY(raisesFocusedWindowInStackBeforeLayout)                         \
     ANGRY_ENTRY(relayoutsAccordionWhenWindowReceivesFocus)                      \
     ANGRY_ENTRY(clampsScrollOffsetPastFirstAndLastColumn)                       \
     ANGRY_ENTRY(movesScrollColumnsAlongWithFingers)                             \
@@ -1516,9 +1521,14 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(treatsSpaceFocusCommandAfterMissionControlExitAsUserChoice)     \
     ANGRY_ENTRY(ignoresSpaceFocusCommandFromBeforeMissionControlExit)           \
     ANGRY_ENTRY(ignoresSpaceFocusCommandWhenMissionControlNeverExited)          \
+    ANGRY_ENTRY(recordsMissionControlStateAgainWhenReopenedAfterClick)          \
+    ANGRY_ENTRY(keepsMissionControlClickUntilMissionControlOpensAgain)          \
+    ANGRY_ENTRY(keepsMissionControlClickWhenExitIsReportedBeforeOverlayIsGone)  \
     ANGRY_ENTRY(clearsUserSpaceFocusTimeWhenMissionControlRecordsNewSession)    \
     ANGRY_ENTRY(recordsUserSpaceFocusForUserCommandsButNotInternalFocus)        \
     ANGRY_ENTRY(keepsUserSpaceSwitchAndHandsFocusOnSpaceChangedRightAfterMissionControlExit) \
+    ANGRY_ENTRY(revertsActivationInMissionControlWithoutClick)                  \
+    ANGRY_ENTRY(keepsActivationInMissionControlAfterClick)                      \
     ANGRY_ENTRY(ignoresDuplicateMissionControlExitAfterUserSpaceSwitch)         \
     ANGRY_ENTRY(untilesOrderedOutWindowDuringSpaceValidation)                   \
     ANGRY_ENTRY(keepsOrderedInWindowOnSameSpaceDuringSpaceValidation)           \
@@ -1573,6 +1583,8 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(refreshesEveryStackIndicatorInViewAfterMouseWarp)               \
     ANGRY_ENTRY(keepsSiblingWindowManagedWhenWarpedIntoStackInsertionPoint)     \
     ANGRY_ENTRY(keepsWindowManagedAfterCrossSpaceWarp)                          \
+    ANGRY_ENTRY(swapsColumnsOnlyInScrollAndAccordionLayouts)                    \
+    ANGRY_ENTRY(movesWholeStackWhenAccordionChanges)                            \
     ANGRY_ENTRY(relayoutsAccordionViewAfterSameSpaceSwap)                       \
     ANGRY_ENTRY(keepsSwappedWindowsManagedAfterCrossSpaceSwap)
 

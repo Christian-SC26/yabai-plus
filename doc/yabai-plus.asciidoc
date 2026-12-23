@@ -541,7 +541,12 @@ COMMAND
     Send the selected window to the given space.
 
 *--swap* '<WINDOW_SEL>'::
-    Swap position of the selected window and the given window.
+    Swap position of the selected window and the given window. +
+    In the scroll layout the columns stay where they are, only the two windows change places.
+
+*--swap-column* '<WINDOW_SEL>'::
+    Swap the column of the selected window with the column of the given window, with all the windows in them. +
+    Use 'prev' or 'next' to move a column by one place; with *focus_loop* the first and the last one change places as well. In the accordion layout, where every window or stack has its own place, those change places. It only applies to the scroll and accordion layouts.
 
 *--warp* '<WINDOW_SEL>'::
     Re-insert the selected window, splitting the given window. +

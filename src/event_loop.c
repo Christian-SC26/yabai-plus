@@ -121,6 +121,18 @@ static void window_did_receive_focus(struct window_manager *wm, struct mouse_sta
     // It can also run again for a window that has focus already, after the row was scrolled away from it.
     //
 
+    // NOTE: the window comes to the top of its stack first, or the layout would put it behind the one that was there.
+    struct window_node *node = view_find_window_node(view, window->id);
+    for (int i = 1; node && i < node->window_count; ++i) {
+        if (node->window_order[i] != window->id) continue;
+
+        memmove(node->window_order + 1, node->window_order, sizeof(uint32_t) * i);
+        node->window_order[0] = window->id;
+        insert_feedback_rekey(node);
+
+        break;
+    }
+
     if (is_linear) {
         if (focused_window != window) view_scroll_follow_focus(view);
         view_update(view);
@@ -128,20 +140,7 @@ static void window_did_receive_focus(struct window_manager *wm, struct mouse_sta
         if (center_mouse) window_manager_center_mouse(wm, window);
     }
 
-    struct window_node *node = view_find_window_node(view, window->id);
-    if (!node || node->window_count <= 1) return;
-
-    for (int i = 0; i < node->window_count; ++i) {
-        if (node->window_order[i] != window->id) continue;
-
-        memmove(node->window_order + 1, node->window_order, sizeof(uint32_t) * i);
-        node->window_order[0] = window->id;
-        if (i > 0) insert_feedback_rekey(node);
-
-        break;
-    }
-
-    stack_indicator_update(view, node);
+    if (node && node->window_count > 1) stack_indicator_update(view, node);
 }
 
 #pragma clang diagnostic push
@@ -539,15 +538,18 @@ static EVENT_HANDLER(APPLICATION_FRONT_SWITCHED)
         // NOTE: When Mission Control opens, macOS 27.2 activates an application on another space by itself, and
         // Mission Control then shows that space. Hovering a window also activates it. Activations that do not match
         // the window under the cursor (the window a gesture would select) are not the user's doing, so put the
-        // application that Mission Control was opened from back in front.
+        // application that Mission Control was opened from back in front. A click selects a window as well,
+        // but its activation arrives while Mission Control is closing, when the window may not be found under the
+        // cursor any more, so an activation after a click is never undone.
         //
 
         pid_t prev_pid = __atomic_load_n(&g_mission_control_prev_pid, __ATOMIC_RELAXED);
         uint32_t prev_wid = __atomic_load_n(&g_mission_control_prev_wid, __ATOMIC_RELAXED);
         uint64_t prev_sid = __atomic_load_n(&g_mission_control_prev_sid, __ATOMIC_RELAXED);
         int reverted = __atomic_load_n(&g_mission_control_reverted_activations, __ATOMIC_RELAXED);
+        bool mouse_clicked = __atomic_load_n(&g_mission_control_mouse_clicked, __ATOMIC_RELAXED);
 
-        if (prev_pid && process->pid != prev_pid && reverted < 3) {
+        if (!mouse_clicked && prev_pid && process->pid != prev_pid && reverted < 3) {
             CGEventRef cursor_event = CGEventCreate(NULL);
             CGPoint cursor = CGEventGetLocation(cursor_event);
             CFRelease(cursor_event);
