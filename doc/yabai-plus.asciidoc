@@ -1118,5 +1118,5 @@ If *yabai-plus* can't handle a message, it will return a non-zero exit code.
 Authors
 -------
 
-Christian-SC26. +
+Christian. +
 Continues the idea and the code of yabai by Åsmund Vikane.
