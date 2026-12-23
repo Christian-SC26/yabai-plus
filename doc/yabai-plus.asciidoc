@@ -23,7 +23,7 @@ yabai-plus - window manager
 Synopsis
 --------
 
-*yabai-plus* [*--load-sa*|*--uninstall-sa*|*--install-service*|*--uninstall-service*|*--start-service*|*--restart-service*|*--stop-service*|*--message*,*-m* 'msg'|*--config*,*-c* 'config_file'|*--verbose*,*-V*|*--version*,*-v*|*--help*,*-h*]
+*yabai-plus* [*--load-sa*|*--uninstall-sa*|*--load-rfs* 'pid'|*--check-rfs* ['app|path|pid']|*--install-service*|*--uninstall-service*|*--start-service*|*--restart-service*|*--stop-service*|*--message*,*-m* 'msg'|*--config*,*-c* 'config_file'|*--verbose*,*-V*|*--version*,*-v*|*--help*,*-h*]
 
 Description
 -----------
@@ -104,7 +104,7 @@ LAYER       := below | normal | above | auto
 
 BOOL_SEL    := on | off
 
-FLOAT_SEL   := 0 < <value> <= 1.0
+FLOAT_SEL   := 0 <= <value> <= 1.0
 
 RULE_SEL    := <index> | LABEL
 
@@ -239,16 +239,16 @@ Global Settings
     Enable opacity for windows. +
     System Integrity Protection must be partially disabled.
 
-*window_opacity_duration* ['<FLOAT_SEL>']::
-    Duration of transition between active / normal opacity. +
+*window_opacity_duration* ['<floating point number>']::
+    Duration of transition between active / normal opacity, in seconds. 0.0 turns it off. +
     System Integrity Protection must be partially disabled.
 
 *active_window_opacity* ['<FLOAT_SEL>']::
-    Opacity of the focused window. +
+    Opacity of the focused window, above 0.0. +
     System Integrity Protection must be partially disabled.
 
 *normal_window_opacity* ['<FLOAT_SEL>']::
-    Opacity of an unfocused window. +
+    Opacity of an unfocused window, above 0.0. +
     System Integrity Protection must be partially disabled.
 
 *window_animation_duration* ['<floating point number>']::
@@ -271,7 +271,7 @@ Global Settings
     How the *stack_indicator* draws each window in the stack: *bar* shows thin vertical segments (white for the focused window, grey for the others), *icons* shows each window's application icon sized to fit the padding (up to 28pt). Defaults to bar.
 
 *split_ratio* ['<FLOAT_SEL>']::
-    Specify the size distribution when a window is split.
+    Specify the size distribution when a window is split, between 0.1 and 0.9.
 
 *mouse_modifier* ['cmd|alt|shift|ctrl|fn']::
     Keyboard modifier used for moving and resizing windows.
@@ -298,28 +298,6 @@ Global Settings
 *mouse_bsp_live_resize* ['on|off']::
     Specify whether resizing a tiled BSP window with the mouse adjusts sibling window borders in real time ('on') or only upon mouse release ('off', classic yabai behavior). +
     Default: 'on'.
-
-Space Settings
-^^^^^^^^^^^^^^
-
-*layout* ['bsp|stack|float|scroll|accordion']::
-    Set the layout of the selected space. +
-    'scroll': Lay out windows as horizontal columns whose width is *scroll_column_width*, scrolling to keep the focused column visible. Columns outside of the visible part are kept behind the outermost visible one. At an edge with another display next to it, a column goes past the edge by half of its width at most, and the next one shows from below the visible one. +
-    'accordion': Give the focused window the full height and collapse the other windows into *accordion_ribbon_width* ribbons.
-
-*split_type* ['vertical|horizontal|auto']::
-    Specify how a window should be split. +
-    'vertical': The window is split along the y-axis. +
-    'horizontal': The window is split along the x-axis. +
-    'auto': The axis is determined based on width/height ratio.
-
-*split_algorithm* ['longest_side|shortest_side|alternate_axis|spiral|dwindle|golden']::
-    Specify how a tree chooses its split axis. +
-    'longest_side': Split the longer side (default). +
-    'shortest_side': Split the shorter side. +
-    'alternate_axis': Alternate the axis at each depth. +
-    'spiral'/'dwindle': Alternate vertical and horizontal splits by depth. +
-    'golden': Split the longer side using the golden ratio.
 
 *scroll_column_width* ['<FLOAT>']::
     Width of each column in the scroll layout as a ratio of the space width, clamped between 0.1 and 0.9. +
@@ -356,6 +334,28 @@ Space Settings
     Wrap previous/next focus through the ends of the windows in scroll and accordion layouts. +
     Default: 'on'.
 
+Space Settings
+^^^^^^^^^^^^^^
+
+*layout* ['bsp|stack|float|scroll|accordion']::
+    Set the layout of the selected space. +
+    'scroll': Lay out windows as horizontal columns whose width is *scroll_column_width*, scrolling to keep the focused column visible. Columns outside of the visible part are kept behind the outermost visible one. At an edge with another display next to it, a column goes past the edge by half of its width at most, and the next one shows from below the visible one. +
+    'accordion': Give the focused window the full height and collapse the other windows into *accordion_ribbon_width* ribbons.
+
+*split_type* ['vertical|horizontal|auto']::
+    Specify how a window should be split. +
+    'vertical': The window is split along the y-axis. +
+    'horizontal': The window is split along the x-axis. +
+    'auto': The axis is determined based on width/height ratio.
+
+*split_algorithm* ['longest_side|shortest_side|alternate_axis|spiral|dwindle|golden']::
+    Specify how a tree chooses its split axis. +
+    'longest_side': Split the longer side (default). +
+    'shortest_side': Split the shorter side. +
+    'alternate_axis': Alternate the axis at each depth. +
+    'spiral'/'dwindle': Alternate vertical and horizontal splits by depth. +
+    'golden': Split the longer side using the golden ratio.
+
 *top_padding* ['<integer number>']::
     Padding added at the upper side of the selected space.
 
@@ -380,7 +380,7 @@ Display
 General Syntax
 ^^^^^^^^^^^^^^
 
-yabai-plus -m display ['<DISPLAY_SEL'>] '<COMMAND>'
+yabai-plus -m display ['<DISPLAY_SEL>'] '<COMMAND>'
 
 COMMAND
 ^^^^^^^
@@ -391,7 +391,7 @@ COMMAND
 *--space* '<SPACE_SEL>'::
     The given space will become visible on the selected display, without changing focus. +
     The given space must belong to the selected display. +
-    System Integrity Protection must be partially disabled.
+    Without the scripting-addition, the space is reached with a synthesized swipe.
 
 *--label* ['<LABEL>']::
     Label the selected display, allowing that label to be used as an alias in commands that take a `DISPLAY_SEL` parameter. +
@@ -481,11 +481,11 @@ COMMAND
 *--save-layout* ['<NAME_OR_PATH>']::
     Save the current BSP tree layout, padding, and gaps of the selected space to a JSON file. +
     If an argument is not provided, saves to `~/.config/yabai-plus/layouts/space_<INDEX>.json`. +
-    If a relative name without slash is provided (e.g. `work`), saves to `~/.config/yabai-plus/layouts/<NAME>.json`.
+    A name (e.g. `work`) saves to `~/.config/yabai-plus/layouts/<NAME>.json`. A path starts with `/`, `~/` or `.`.
 
 *--load-layout* ['<NAME_OR_PATH>']::
     Restore a previously saved BSP layout onto the selected space. +
-    Matches managed windows to layout slots by application name and reconstructs the split tree, padding, and gaps. +
+    Matches managed windows to layout slots by window, title and application, and reconstructs the split tree, stacks, padding, and gaps. Slots without a match get the windows that are left. +
     If an argument is not provided, loads from `~/.config/yabai-plus/layouts/space_<INDEX>.json`.
 
 *--dump-layout*::
@@ -494,11 +494,11 @@ COMMAND
 *--save-session* ['<NAME_OR_PATH>']::
     Save the complete workspace session across all displays and spaces (layouts, paddings, gaps, open applications, and the columns of the scroll layout) to a JSON file. +
     If an argument is not provided, saves to `~/.config/yabai-plus/layouts/session.json`. +
-    If a relative name without slash is provided (e.g. `work`), saves to `~/.config/yabai-plus/layouts/<NAME>.json`.
+    A name (e.g. `work`) saves to `~/.config/yabai-plus/layouts/<NAME>.json`. A path starts with `/`, `~/` or `.`.
 
 *--load-session* ['<NAME_OR_PATH>']::
     Restore a full workspace session across all displays and spaces from a JSON file. +
-    Automatically migrates open application windows to their saved spaces, restores space layout types (`bsp`, `stack`, `float`), reconstructs BSP trees, and reapplies paddings and gaps. +
+    Automatically migrates open application windows to their saved spaces, restores the layout of every space, reconstructs BSP trees, stacks and columns, and reapplies paddings and gaps. +
     If an argument is not provided, loads from `~/.config/yabai-plus/layouts/session.json`.
 
 *--dump-session*::
@@ -611,7 +611,7 @@ COMMAND
     A scratchpad window will automatically be treated as a (manage=off) floating window. +
     If the scratchpad is already taken by another window, this assignment will fail. +
     If the scratchpad is re-assigned, the previous identifier will become available. +
-    If no value is given, the window will seize to be a scratchpad window. +
+    If no value is given, the window will cease to be a scratchpad window. +
     The special value 'recover' can be used to forcefully bring all scratchpad windows to the front. +
     This can be useful if windows become inaccessible due to a restart or crash. +
     System Integrity Protection must be partially disabled.
@@ -909,8 +909,13 @@ DATAFORMAT
     "manage": bool (optional),
     "sticky": bool (optional),
     "mouse_follows_focus": bool (optional),
+    "focus_follows_mouse": bool (optional),
     "sub-layer": string,
     "native-fullscreen": bool (optional),
+    "real-fullscreen": bool (optional),
+    "titlebar": bool (optional),
+    "menubar": string,
+    "dock": string,
     "grid": string,
     "scratchpad": string,
     "one-shot": bool,

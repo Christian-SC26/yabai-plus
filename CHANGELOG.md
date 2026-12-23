@@ -26,6 +26,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Support for macOS 11 to 26 and for Intel Macs**: yabai+ needs macOS 27 on Apple Silicon. The scripting addition no longer has code for them
 - **`window_animation_easing`**: all animations move like a spring now, which can change its target at any moment
 - **Messages to JankyBorders** about the pictures that stood in for animated windows
+- **`YABAI_DISABLE_SA`, `YABAI_SIMULATE_SIP_ON` and `YABAI_FORCE_EVENT_AUGMENTATION`**: switches from the environment that were only there for debugging
 
 ### Fixed
 - **Windows with a min width in the `scroll` layout**: a window that can not be as narrow as its column (Spotify) reached past the edge of the display and covered the next column. The column is now as wide as the window needs, also when the application does not report its min width, and part of the next column stays visible beside it ([#40](https://github.com/Christian-SC26/yabai/issues/40))
@@ -50,6 +51,24 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Sessions mixing up windows of one application**: `space --load-session` gave every space the first windows of an application it found, so with several windows of a terminal they changed places between spaces. It now looks for the same window first, then for one with the same title, and then for one that is on the space already
 - **Stacks in the `scroll` and `accordion` layouts**: only the window on top of a stack moved when the layout changed. The ones below it stayed where they were until they gained focus, and could show at the edge of another window
 - **Clicking a window in Mission Control on macOS 27**: yabai+ sometimes put the previous application back in front right after the click, so the clicked window did not get focus. The workaround for macOS 27.2 activating an application by itself ([#7](https://github.com/Christian-SC26/yabai/issues/7)) now leaves an activation alone after a click in Mission Control
+- **Crash when a window closes right before its application quits**: the two events could free the window twice
+- **Application in front at the start**: yabai+ did not notice that an application came to the front while it was still launching
+- **Mouse drags that end in Mission Control**: the window went on following the mouse afterwards. Windows dropped into the `scroll` and `accordion` layouts are now laid out right away, also when stacked or put into a column
+- **Order and zoom in the `scroll` and `accordion` layouts**: swapping windows keeps `zoom-fullscreen`, a window that comes back goes into the column it was in, accordion columns are in the right order on every display, and stack indicators are drawn there too. `window --ratio` says that it only works in the `bsp` layout
+- **Windows of another space**: stacking a window onto one of another space moves it there, and a window that stops floating is tiled on its own space instead of the active one
+- **Layouts and sessions with several windows of one application**: `space --load-layout` and `--load-session` put the same windows back into the tree of the `bsp` layout, with their stacks. A native fullscreen space no longer moves the layouts of the others by one, and windows that yabai+ does not tile are left alone. Files saved before can still be loaded
+- **`space --layout float`**: the windows go back to their normal layer and get their shadow back
+- **Spaces that move between displays**: windows of the `scroll` layout keep their places after `space --swap` or `--switch` across displays, and when a display is connected again. Native fullscreen spaces are refused there
+- **Mistyped commands acting on the active space or window**: after an unknown command, the rest of the message was still carried out, so `space mail --destroy` destroyed the active space and `window foo --close` closed the focused window
+- **Values of commands**: settings that take a fraction also take a whole number (`window_opacity_duration 0`), and a wrong type (`--move foo:1:1`), a grid without rows or columns, a negative duration and a wrong `external_bar` are refused. The selector `recent` fails if the space or display is gone, and `auto_balance` prints the value it was given
+- **JSON of queries**: labels and scratchpad names with quotes made it invalid
+- **Exit status of `yabai-plus -m`**: an error after other output was not noticed
+- **Focusing a space without the scripting addition**: the command reports it when macOS did not get the swipe
+- **Windows found late**: a window that yabai+ only finds when its application gains focus gets one-shot rules and raises `window_created`
+- **Rules for real fullscreen**: removing a rule no longer undoes `real-fullscreen=off` of a one-shot rule or of `rule --apply`, and replacing a rule by its label undoes what the old one did
+- **Real fullscreen**: a window in native fullscreen can leave it again, and applications that hide the menu bar themselves are left alone
+- **Dock**: a client that hangs up early could end the Dock, and every message left some memory behind there. `--load-sa` reports a payload that did not start
+- **Config files with a space in their path** were not run when executable
 
 ## [7.13.0] - 2026-12-22
 ### Added

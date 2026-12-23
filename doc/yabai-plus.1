@@ -31,7 +31,7 @@
 yabai-plus \- window manager
 .SH "SYNOPSIS"
 .sp
-\fByabai\-plus\fP [\fB\-\-load\-sa\fP|\fB\-\-uninstall\-sa\fP|\fB\-\-install\-service\fP|\fB\-\-uninstall\-service\fP|\fB\-\-start\-service\fP|\fB\-\-restart\-service\fP|\fB\-\-stop\-service\fP|\fB\-\-message\fP,\fB\-m\fP \fImsg\fP|\fB\-\-config\fP,\fB\-c\fP \fIconfig_file\fP|\fB\-\-verbose\fP,\fB\-V\fP|\fB\-\-version\fP,\fB\-v\fP|\fB\-\-help\fP,\fB\-h\fP]
+\fByabai\-plus\fP [\fB\-\-load\-sa\fP|\fB\-\-uninstall\-sa\fP|\fB\-\-load\-rfs\fP \fIpid\fP|\fB\-\-check\-rfs\fP [\fIapp|path|pid\fP]|\fB\-\-install\-service\fP|\fB\-\-uninstall\-service\fP|\fB\-\-start\-service\fP|\fB\-\-restart\-service\fP|\fB\-\-stop\-service\fP|\fB\-\-message\fP,\fB\-m\fP \fImsg\fP|\fB\-\-config\fP,\fB\-c\fP \fIconfig_file\fP|\fB\-\-verbose\fP,\fB\-V\fP|\fB\-\-version\fP,\fB\-v\fP|\fB\-\-help\fP,\fB\-h\fP]
 .SH "DESCRIPTION"
 .sp
 \fByabai\-plus\fP is a tiling window manager for macOS based on binary space partitioning.
@@ -154,7 +154,7 @@ LAYER\&       := below | normal | above | auto
 
 BOOL_SEL\&    := on | off
 
-FLOAT_SEL\&   := 0 < <value> <= 1.0
+FLOAT_SEL\&   := 0 <= <value> <= 1.0
 
 RULE_SEL\&    := <index> | LABEL
 
@@ -363,23 +363,23 @@ Enable opacity for windows.
 System Integrity Protection must be partially disabled.
 .RE
 .sp
-\fBwindow_opacity_duration\fP [\fI<FLOAT_SEL>\fP]
+\fBwindow_opacity_duration\fP [\fI<floating point number>\fP]
 .RS 4
-Duration of transition between active / normal opacity.
+Duration of transition between active / normal opacity, in seconds. 0.0 turns it off.
 .br
 System Integrity Protection must be partially disabled.
 .RE
 .sp
 \fBactive_window_opacity\fP [\fI<FLOAT_SEL>\fP]
 .RS 4
-Opacity of the focused window.
+Opacity of the focused window, above 0.0.
 .br
 System Integrity Protection must be partially disabled.
 .RE
 .sp
 \fBnormal_window_opacity\fP [\fI<FLOAT_SEL>\fP]
 .RS 4
-Opacity of an unfocused window.
+Opacity of an unfocused window, above 0.0.
 .br
 System Integrity Protection must be partially disabled.
 .RE
@@ -419,7 +419,7 @@ How the \fBstack_indicator\fP draws each window in the stack: \fBbar\fP shows th
 .sp
 \fBsplit_ratio\fP [\fI<FLOAT_SEL>\fP]
 .RS 4
-Specify the size distribution when a window is split.
+Specify the size distribution when a window is split, between 0.1 and 0.9.
 .RE
 .sp
 \fBmouse_modifier\fP [\fIcmd|alt|shift|ctrl|fn\fP]
@@ -465,42 +465,6 @@ Action performed when a bsp\-managed window is dropped in the center of some oth
 Specify whether resizing a tiled BSP window with the mouse adjusts sibling window borders in real time (\fIon\fP) or only upon mouse release (\fIoff\fP, classic yabai behavior).
 .br
 Default: \fIon\fP.
-.RE
-.SS "Space Settings"
-.sp
-\fBlayout\fP [\fIbsp|stack|float|scroll|accordion\fP]
-.RS 4
-Set the layout of the selected space.
-.br
-\fIscroll\fP: Lay out windows as horizontal columns whose width is \fBscroll_column_width\fP, scrolling to keep the focused column visible. Columns outside of the visible part are kept behind the outermost visible one. At an edge with another display next to it, a column goes past the edge by half of its width at most, and the next one shows from below the visible one.
-.br
-\fIaccordion\fP: Give the focused window the full height and collapse the other windows into \fBaccordion_ribbon_width\fP ribbons.
-.RE
-.sp
-\fBsplit_type\fP [\fIvertical|horizontal|auto\fP]
-.RS 4
-Specify how a window should be split.
-.br
-\fIvertical\fP: The window is split along the y\-axis.
-.br
-\fIhorizontal\fP: The window is split along the x\-axis.
-.br
-\fIauto\fP: The axis is determined based on width/height ratio.
-.RE
-.sp
-\fBsplit_algorithm\fP [\fIlongest_side|shortest_side|alternate_axis|spiral|dwindle|golden\fP]
-.RS 4
-Specify how a tree chooses its split axis.
-.br
-\fIlongest_side\fP: Split the longer side (default).
-.br
-\fIshortest_side\fP: Split the shorter side.
-.br
-\fIalternate_axis\fP: Alternate the axis at each depth.
-.br
-\fIspiral\fP/\fIdwindle\fP: Alternate vertical and horizontal splits by depth.
-.br
-\fIgolden\fP: Split the longer side using the golden ratio.
 .RE
 .sp
 \fBscroll_column_width\fP [\fI<FLOAT>\fP]
@@ -564,6 +528,42 @@ Wrap previous/next focus through the ends of the windows in scroll and accordion
 .br
 Default: \fIon\fP.
 .RE
+.SS "Space Settings"
+.sp
+\fBlayout\fP [\fIbsp|stack|float|scroll|accordion\fP]
+.RS 4
+Set the layout of the selected space.
+.br
+\fIscroll\fP: Lay out windows as horizontal columns whose width is \fBscroll_column_width\fP, scrolling to keep the focused column visible. Columns outside of the visible part are kept behind the outermost visible one. At an edge with another display next to it, a column goes past the edge by half of its width at most, and the next one shows from below the visible one.
+.br
+\fIaccordion\fP: Give the focused window the full height and collapse the other windows into \fBaccordion_ribbon_width\fP ribbons.
+.RE
+.sp
+\fBsplit_type\fP [\fIvertical|horizontal|auto\fP]
+.RS 4
+Specify how a window should be split.
+.br
+\fIvertical\fP: The window is split along the y\-axis.
+.br
+\fIhorizontal\fP: The window is split along the x\-axis.
+.br
+\fIauto\fP: The axis is determined based on width/height ratio.
+.RE
+.sp
+\fBsplit_algorithm\fP [\fIlongest_side|shortest_side|alternate_axis|spiral|dwindle|golden\fP]
+.RS 4
+Specify how a tree chooses its split axis.
+.br
+\fIlongest_side\fP: Split the longer side (default).
+.br
+\fIshortest_side\fP: Split the shorter side.
+.br
+\fIalternate_axis\fP: Alternate the axis at each depth.
+.br
+\fIspiral\fP/\fIdwindle\fP: Alternate vertical and horizontal splits by depth.
+.br
+\fIgolden\fP: Split the longer side using the golden ratio.
+.RE
 .sp
 \fBtop_padding\fP [\fI<integer number>\fP]
 .RS 4
@@ -597,7 +597,7 @@ Balance the window tree upon change, so that all windows occupy an equally sized
 .SS "Display"
 .SS "General Syntax"
 .sp
-yabai\-plus \-m display [\fI<DISPLAY_SEL\fP>] \fI<COMMAND>\fP
+yabai\-plus \-m display [\fI<DISPLAY_SEL>\fP] \fI<COMMAND>\fP
 .SS "COMMAND"
 .sp
 \fB\-\-focus\fP \fI<DISPLAY_SEL>\fP
@@ -611,7 +611,7 @@ The given space will become visible on the selected display, without changing fo
 .br
 The given space must belong to the selected display.
 .br
-System Integrity Protection must be partially disabled.
+Without the scripting\-addition, the space is reached with a synthesized swipe.
 .RE
 .sp
 \fB\-\-label\fP [\fI<LABEL>\fP]
@@ -755,14 +755,14 @@ Save the current BSP tree layout, padding, and gaps of the selected space to a J
 .br
 If an argument is not provided, saves to \f(CR~/.config/yabai\-plus/layouts/space_<INDEX>.json\fP.
 .br
-If a relative name without slash is provided (e.g. \f(CRwork\fP), saves to \f(CR~/.config/yabai\-plus/layouts/<NAME>.json\fP.
+A name (e.g. \f(CRwork\fP) saves to \f(CR~/.config/yabai\-plus/layouts/<NAME>.json\fP. A path starts with \f(CR/\fP, \f(CR~/\fP or \f(CR.\fP.
 .RE
 .sp
 \fB\-\-load\-layout\fP [\fI<NAME_OR_PATH>\fP]
 .RS 4
 Restore a previously saved BSP layout onto the selected space.
 .br
-Matches managed windows to layout slots by application name and reconstructs the split tree, padding, and gaps.
+Matches managed windows to layout slots by window, title and application, and reconstructs the split tree, stacks, padding, and gaps. Slots without a match get the windows that are left.
 .br
 If an argument is not provided, loads from \f(CR~/.config/yabai\-plus/layouts/space_<INDEX>.json\fP.
 .RE
@@ -778,14 +778,14 @@ Save the complete workspace session across all displays and spaces (layouts, pad
 .br
 If an argument is not provided, saves to \f(CR~/.config/yabai\-plus/layouts/session.json\fP.
 .br
-If a relative name without slash is provided (e.g. \f(CRwork\fP), saves to \f(CR~/.config/yabai\-plus/layouts/<NAME>.json\fP.
+A name (e.g. \f(CRwork\fP) saves to \f(CR~/.config/yabai\-plus/layouts/<NAME>.json\fP. A path starts with \f(CR/\fP, \f(CR~/\fP or \f(CR.\fP.
 .RE
 .sp
 \fB\-\-load\-session\fP [\fI<NAME_OR_PATH>\fP]
 .RS 4
 Restore a full workspace session across all displays and spaces from a JSON file.
 .br
-Automatically migrates open application windows to their saved spaces, restores space layout types (\f(CRbsp\fP, \f(CRstack\fP, \f(CRfloat\fP), reconstructs BSP trees, and reapplies paddings and gaps.
+Automatically migrates open application windows to their saved spaces, restores the layout of every space, reconstructs BSP trees, stacks and columns, and reapplies paddings and gaps.
 .br
 If an argument is not provided, loads from \f(CR~/.config/yabai\-plus/layouts/session.json\fP.
 .RE
@@ -972,7 +972,7 @@ If the scratchpad is already taken by another window, this assignment will fail.
 .br
 If the scratchpad is re\-assigned, the previous identifier will become available.
 .br
-If no value is given, the window will seize to be a scratchpad window.
+If no value is given, the window will cease to be a scratchpad window.
 .br
 The special value \fIrecover\fP can be used to forcefully bring all scratchpad windows to the front.
 .br
@@ -1372,8 +1372,13 @@ System Integrity Protection must be partially disabled.
     "manage": bool (optional),
     "sticky": bool (optional),
     "mouse_follows_focus": bool (optional),
+    "focus_follows_mouse": bool (optional),
     "sub\-layer": string,
     "native\-fullscreen": bool (optional),
+    "real\-fullscreen": bool (optional),
+    "titlebar": bool (optional),
+    "menubar": string,
+    "dock": string,
     "grid": string,
     "scratchpad": string,
     "one\-shot": bool,

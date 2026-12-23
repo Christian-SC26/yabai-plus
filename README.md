@@ -109,7 +109,7 @@ macOS asks for Accessibility access on first launch. The entry to allow is `~/Li
 
 Then run `yabai-plus --restart-service`.
 
-The service runs a copy of yabai-plus at `~/Library/Application Support/yabai-plus/yabai-plus`, and `yabai-plus --start-service` or `--restart-service` refreshes that copy. macOS keeps Accessibility and Screen Recording access by path and signature, so access granted once stays after upgrades. Run `yabai-plus --restart-service` after every upgrade so the service picks up the new version.
+The service runs a copy of yabai-plus at `~/Library/Application Support/yabai-plus/yabai-plus`, and `yabai-plus --start-service` or `--restart-service` refreshes that copy. macOS keeps Accessibility access by path and signature, so access granted once stays after upgrades. Run `yabai-plus --restart-service` after every upgrade so the service picks up the new version.
 
 ### Scripting addition (optional)
 
@@ -147,7 +147,7 @@ Every command and setting is documented in [doc/yabai-plus.asciidoc](doc/yabai-p
 - macOS 27 or later on Apple Silicon.
 - System Settings → Desktop & Dock → Mission Control: turn **on** "Displays have separate Spaces" and turn **off** "Automatically rearrange Spaces based on most recent use".
 - Do not disable the Finder desktop (`defaults write com.apple.finder CreateDesktop`). Without it, empty spaces cannot be focused.
-- Native tabs in NSDocument apps such as Finder and Terminal [do not tile correctly](https://github.com/asmvik/yabai/issues/68). Avoid tabs there, or make those windows float with a rule.
+- Native tabs of apps such as Finder and Terminal are separate windows to macOS. `window_native_tabs on` tiles the tabs of a window as one.
 - Disabling SIP lowers the security of your Mac. Read [Apple's notes on SIP](https://support.apple.com/en-us/HT204899) before you do it. The core features work with SIP enabled.
 
 ## On an older macOS or an Intel Mac

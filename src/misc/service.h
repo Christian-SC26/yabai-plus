@@ -181,10 +181,9 @@ static bool service_files_equal(const char *a, const char *b)
 }
 
 //
-// NOTE: macOS keeps the Accessibility and Screen Recording grants of a plain executable by its path
-// and its designated requirement. Homebrew puts every version under a new Cellar path, so the service
+// NOTE: macOS keeps the Accessibility grant of a plain executable by its path and its designated requirement. Homebrew puts every version under a new Cellar path, so the service
 // runs a copy at a path that stays the same; a new build signed with the same Developer ID keeps the
-// grants there. The copy is written next to it and renamed over it: a signed binary overwritten in
+// grant there. The copy is written next to it and renamed over it: a signed binary overwritten in
 // place gets the process killed by the kernel at launch.
 //
 static char *service_sync_executable(void)

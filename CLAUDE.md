@@ -25,7 +25,8 @@ Tags, releases and pull requests only when the user asks for them.
 
 Done: cleanup, renaming, slides of `scroll` and `accordion`, space slide and fade, `window_animation_duration`, windows
 that change their size in `scroll` and `accordion` (all animated in the Dock), remembered places of windows, and columns of
-`scroll` that are an accordion (`window --toggle column-accordion`). `CHANGELOG.md`, Unreleased, has the details.
+`scroll` that are an accordion (`window --toggle column-accordion`). Fixes of the fork are merged up to its v7.14.0. The
+whole code was searched for bugs and dead code. `CHANGELOG.md`, Unreleased, has the details.
 
 Known gaps:
 - Beside a second display, windows of `scroll` and `accordion` still change their size without the animation
