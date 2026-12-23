@@ -3580,11 +3580,29 @@ static void view_flush_linear(struct view *view)
     }
 }
 
+//
+// NOTE: yabairc changes the layout, the gaps and the rules one after another. Until all of it is known, the layout is only
+// worked out and the windows stay where they are (space_manager_config_loaded). Or one that a rule lets float would be tiled
+// first, and stay where its tile was.
+//
+static bool view_can_flush(struct view *view)
+{
+    if (!g_space_manager.is_waiting_for_config) {
+        if (view && view->layout == VIEW_BSP) layout_store_schedule_places();
+        return true;
+    }
+
+    if (view) view_set_flag(view, VIEW_IS_DIRTY);
+    return false;
+}
+
 void window_node_flush(struct window_node *node)
 {
     node = window_node_layout_root(node);
 
     struct view *view = window_node_find_view(node);
+    if (!view_can_flush(view)) return;
+
     if (view && view_is_linear_layout(view)) {
         view_flush_linear(view);
         view_update_stack_indicators(view);
@@ -3613,6 +3631,8 @@ void window_node_flush_direct(struct window_node *node)
     node = window_node_layout_root(node);
 
     struct view *view = window_node_find_view(node);
+    if (!view_can_flush(view)) return;
+
     if (view && view_is_linear_layout(view)) {
         view_flush_linear(view);
         view_update_stack_indicators(view);
@@ -4225,6 +4245,8 @@ bool view_is_dirty(struct view *view)
 
 void view_flush(struct view *view)
 {
+    if (!view_can_flush(view)) return;
+
     if (space_is_visible(view->sid)) {
         if (view_is_linear_layout(view)) {
             view_flush_linear(view);
@@ -4240,6 +4262,8 @@ void view_flush(struct view *view)
 
 void view_flush_direct(struct view *view)
 {
+    if (!view_can_flush(view)) return;
+
     if (space_is_visible(view->sid)) {
         if (view_is_linear_layout(view)) {
             view_flush_linear(view);

@@ -56,7 +56,11 @@ private final class App {
         guard !isStarted else { return }
         isStarted = true
         configExit = nil
-        Task { await model.applySavedSettings() }
+        Task {
+            await model.applySavedSettings()
+            app_config_loaded()
+            await model.load()
+        }
     }
 }
 

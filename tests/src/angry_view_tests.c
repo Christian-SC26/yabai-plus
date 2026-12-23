@@ -75,6 +75,23 @@ ANGRY_TEST(marksViewDirtyWhenFlushingInvisibleSpace) {
     ANGRY_ASSERT(dirty, "view_flush failed to mark invisible space view as dirty");
 }
 
+ANGRY_TEST(movesNoWindowWhileConfigIsLoading) {
+    struct window window = { .id = 8321, .frame = { { 10, 20 }, { 300, 400 } } };
+    struct window_node root = { .window_count = 1, .window_list = { 8321 }, .area = { 0, 0, 900, 900 } };
+    struct view view = { .sid = 0x7E573301ULL, .layout = VIEW_BSP, .root = &root };
+    window_manager_add_window(&g_window_manager, &window);
+    window_manager_add_managed_window(&g_window_manager, &window, &view);
+    g_space_manager.is_waiting_for_config = true;
+    window_node_flush_direct(&root);
+    g_space_manager.is_waiting_for_config = false;
+    window_manager_remove_managed_window(&g_window_manager, window.id);
+    window_manager_remove_window(&g_window_manager, window.id);
+    ANGRY_ASSERT_ALL("a window must stay where it is until yabairc is done, and be placed after that",
+                     window.frame.origin.x == 10,
+                     window.frame.size.width == 300,
+                     view_is_dirty(&view));
+}
+
 ANGRY_TEST(serializesBspViewPropertiesToJsonStream) {
     struct view v = { .sid = 501, .layout = VIEW_BSP, .uuid = CFSTR("view-test-uuid") };
     char buf[2048] = {0};

@@ -32,6 +32,7 @@ bool app_has_separate_spaces(void);
 // NOTE: these run launchctl, so not on the main thread either.
 bool app_starts_at_login(void);
 void app_set_starts_at_login(bool enabled);
+void app_config_loaded(void);
 
 //
 // NOTE: these are in app/App.swift, for the main thread. app_welcome returns once everything that yabai+ needs is there.

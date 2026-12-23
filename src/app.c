@@ -68,6 +68,11 @@ bool app_has_separate_spaces(void)
     return SLSGetSpaceManagementMode(SLSMainConnectionID()) == 1;
 }
 
+void app_config_loaded(void)
+{
+    event_loop_post(&g_event_loop, CONFIG_LOADED, NULL, 0);
+}
+
 bool app_starts_at_login(void)
 {
     return service_is_enabled();

@@ -38,10 +38,10 @@ and dead code. `CHANGELOG.md`, Unreleased, has the details.
 Known gaps:
 - Beside a second display, windows of `scroll` and `accordion` still change their size without the animation
   (`can_show_resizes` in `view_flush_linear`). Animations have not been tried on two displays.
-- After a restart, windows of `scroll` go back to their places (`struct window_place`, `places.json`), but a zoom, a stack
-  within the row and the tree of `bsp` do not.
-- At start, `yabairc` turns on the layout before its rules apply. A window that a rule with `manage=off` lets float is tiled for a
-  moment and stays where its tile was, so it has another place after each restart.
+- After a restart, windows go back to their places (`struct window_place` and the trees of `bsp`, `places.json`), but a stack
+  within the row of `scroll` does not, and a window that was made to float by hand is tiled again.
+- The fork still moves windows while `yabairc` runs, and leaves floating ones where their tile was. The fix here
+  (`is_waiting_for_config`) relies on the app, which tells when `yabairc` is done.
 - Windows of programs without a bundle are missed at times when they start (a race with their activation policy, also in the fork).
 - In the fork, a window that grows in `scroll` still jumps over others first. The fix needs the animator of yabai+.
 - The fixes of the audit that the fork needs too are on its local branch `fixes-from-yabai-plus` (built and tested, neither merged
@@ -50,6 +50,7 @@ Known gaps:
 ## Working on it
 
 - Build with `make`, without `-j`: one rule generates three files. Then `make -C tests`, never two test runs at once.
+- A new test runs only with an entry in the list in `tests/src/tests.m`.
 - A new setting in `src/message.c` needs an entry in `app/SettingsSection+Groups.swift`, with its texts in English and Russian.
 - The Swift part has to build with the command line tools alone: no `@State`, `@Entry` or `#Preview`, whose macros only come
   with Xcode. It never waits for the daemon on the main thread, which the daemon can be waiting for.

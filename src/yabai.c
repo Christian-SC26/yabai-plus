@@ -1,5 +1,7 @@
 #define LCFILE_PATH_FMT         "/tmp/" YABAI_NAME "_%s.lock"
 
+#define CONFIG_TIMEOUT_SECONDS  5
+
 #define SCRPT_ADD_LOAD_OPT      "--load-sa"
 #define SCRPT_ADD_UNINSTALL_OPT "--uninstall-sa"
 #define RFS_LOAD_OPT            "--load-rfs"
@@ -296,6 +298,7 @@ int main(int argc, char **argv)
     window_manager_init(&g_window_manager);
     space_manager_begin(&g_space_manager);
     layout_store_load_places();
+    g_space_manager.is_waiting_for_config = true;
     window_manager_begin(&g_space_manager, &g_window_manager);
     window_manager_report_untracked_windows(&g_window_manager, NULL, "startup");
 
@@ -318,6 +321,9 @@ int main(int argc, char **argv)
     if (!message_loop_begin(g_socket_file)) {
         error("yabai-plus: could not start message loop! abort..\n");
     }
+
+    // NOTE: the app tells when yabairc and the saved settings are done. A yabairc that does not end is not waited for.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, CONFIG_TIMEOUT_SECONDS * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ app_config_loaded(); });
 
     app_extend_path();
     app_begin(exec_config_file(g_config_file, sizeof(g_config_file)));

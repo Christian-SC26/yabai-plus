@@ -81,7 +81,6 @@ final class SettingsModel {
             // NOTE: a space can be missing for now, for example because its display is. That is no reason to forget its layout.
             _ = try? await Daemon.shared.send(Self.arguments(entry.key) + [entry.value])
         }
-        await load()
     }
 
     /// Reads everything, as settings can change from the command line at any time.

@@ -57,6 +57,7 @@ struct space_manager
     uint32_t auto_balance;
     struct space_label *labels;
     bool skip_window_focus_animation;
+    bool is_waiting_for_config; // no window is moved by a layout until yabairc is done
     float space_animation_duration;
     enum space_animation_type space_animation;
     enum space_gesture_natural_scrolling gesture_natural_scrolling;
@@ -82,6 +83,7 @@ bool space_manager_query_space(FILE *rsp, uint64_t sid, uint64_t flags);
 bool space_manager_query_spaces_for_window(FILE *rsp, struct window *window, uint64_t flags);
 bool space_manager_query_spaces_for_display(FILE *rsp, uint32_t did, uint64_t flags);
 bool space_manager_query_spaces_for_displays(FILE *rsp, uint64_t flags);
+void space_manager_config_loaded(struct space_manager *sm);
 struct view *space_manager_find_view(struct space_manager *sm, uint64_t sid);
 void space_manager_refresh_view(struct space_manager *sm, uint64_t sid);
 void space_manager_update_stack_indicators(struct space_manager *sm);

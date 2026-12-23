@@ -284,6 +284,23 @@ void space_manager_set_layout_for_all_spaces(struct space_manager *sm, enum view
     })
 }
 
+//
+// NOTE: once, at the start. The trees come back first, so that every window is moved to its last place right away, if at all.
+//
+void space_manager_config_loaded(struct space_manager *sm)
+{
+    if (!sm->is_waiting_for_config) return;
+
+    layout_store_restore_trees();
+    sm->is_waiting_for_config = false;
+
+    table_for (struct view *view, sm->view, {
+        if (view->layout != VIEW_FLOAT) view_flush(view);
+    })
+
+    layout_store_schedule_places();
+}
+
 void space_manager_update_stack_indicators(struct space_manager *sm)
 {
     table_for (struct view *view, sm->view, {

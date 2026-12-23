@@ -1074,6 +1074,7 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(allocatesAndPopulatesWindowListFromLeafNodes)                   \
     ANGRY_ENTRY(evaluatesViewIsInvalidWhenValidFlagIsUnset)                      \
     ANGRY_ENTRY(marksViewDirtyWhenFlushingInvisibleSpace)                       \
+    ANGRY_ENTRY(movesNoWindowWhileConfigIsLoading)                              \
     ANGRY_ENTRY(serializesBspViewPropertiesToJsonStream)                        \
     ANGRY_ENTRY(clearsViewRootTreeAndResetsNodeDimensions)                     \
     ANGRY_ENTRY(displaysAndDestroysInsertFeedbackWindow)                        \
@@ -1131,6 +1132,10 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(keepsZoomOfColumnsWhenWindowsMove)                              \
     ANGRY_ENTRY(ordersAccordionColumnBehindExpandedWindowAboveAnotherDisplay)   \
     ANGRY_ENTRY(readsPlacesOfWindowsBackForTheSameWindowsOnly)                  \
+    ANGRY_ENTRY(restoresTreeOfBspAfterRestart)                                  \
+    ANGRY_ENTRY(restoresZoomForItsOwnWindowOnly)                                \
+    ANGRY_ENTRY(ignoresTreeWithoutAnyOfItsWindows)                              \
+    ANGRY_ENTRY(keepsSavedPlacesWhileConfigIsLoading)                           \
     ANGRY_ENTRY(raisesFocusedWindowInStackBeforeLayout)                         \
     ANGRY_ENTRY(relayoutsAccordionWhenWindowReceivesFocus)                      \
     ANGRY_ENTRY(clampsScrollOffsetPastFirstAndLastColumn)                       \

@@ -29,8 +29,8 @@ ANGRY_TEST(ensuresDirectoryExistsForTargetFilePath) {
 ANGRY_TEST(serializesLeafAndBranchWindowNodesToDictionary) {
     struct window_node leaf = { .window_count = 0 };
     struct window_node branch = { .split = SPLIT_X, .ratio = 0.5f, .left = &leaf };
-    NSDictionary *d_leaf = layout_store_serialize_node(&leaf);
-    NSDictionary *d_branch = layout_store_serialize_node(&branch);
+    NSDictionary *d_leaf = layout_store_serialize_node(&leaf, true);
+    NSDictionary *d_branch = layout_store_serialize_node(&branch, true);
     ANGRY_ASSERT_ALL("serialize_node failed",
                      [d_leaf[@"type"] isEqualToString:@"leaf"],
                      [d_branch[@"type"] isEqualToString:@"branch"]);
@@ -170,6 +170,83 @@ ANGRY_TEST(readsPlacesOfWindowsBackForTheSameWindowsOnly) {
                      same.place.column_height == 300.0f,
                      same.place.column_width == 0.7f && same.place.is_accordion,
                      other.place.sid == 0);
+}
+
+static void forget_places_file(NSString *path) {
+    [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+    [g_places_path release];
+    g_places_path = nil;
+}
+
+ANGRY_TEST(restoresTreeOfBspAfterRestart) {
+    NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"yabai-plus_tree_test.json"];
+    struct application app = { .pid = 4410, .name = "tree_app" };
+    struct window a = { .id = 8311, .application = &app, .layer = LAYER_BELOW }, b = { .id = 8312, .application = &app, .layer = LAYER_BELOW };
+    uint64_t sid = 0x7E573201ULL;
+    struct view *view = space_manager_find_view(&g_space_manager, sid);
+    view->layout = VIEW_BSP;
+    window_manager_add_window(&g_window_manager, &a);
+    window_manager_add_window(&g_window_manager, &b);
+
+    view_add_window_node(view, &b);
+    view_add_window_node(view, &a);
+    view->root->split = SPLIT_X;
+    view->root->ratio = 0.3f;
+    layout_store_read_places(path);
+    layout_store_save_places();
+
+    view_clear(view);
+    view_add_window_node(view, &a);
+    view_add_window_node(view, &b);
+    view->root->split = SPLIT_Y;
+    layout_store_read_places(path);
+    layout_store_restore_trees();
+
+    struct window_node *root = view->root;
+    bool is_restored = root->split == SPLIT_X && fabsf(root->ratio - 0.3f) < 0.001f && root->left && root->right &&
+                       root->left->window_list[0] == b.id && root->right->window_list[0] == a.id;
+
+    view_clear(view);
+    view->layout = VIEW_FLOAT;
+    window_manager_remove_window(&g_window_manager, a.id);
+    window_manager_remove_window(&g_window_manager, b.id);
+    forget_places_file(path);
+    ANGRY_ASSERT(is_restored, "the windows of a bsp space must get back their order, split and ratio");
+}
+
+ANGRY_TEST(restoresZoomForItsOwnWindowOnly) {
+    struct application app = { .pid = 4412, .name = "zoom_app" };
+    struct window windows[] = { { .id = 8315, .application = &app }, { .id = 8316, .application = &app } };
+    struct window *list[] = { &windows[0], &windows[1] };
+    bool used[2] = {0};
+    NSDictionary *tree = @{ @"type": @"branch", @"split": @"vertical", @"ratio": @0.5,
+                            @"left":  @{ @"type": @"leaf", @"zoom": @"fullscreen", @"apps": @[ @"zoom_app" ], @"ids": @[ @8315 ], @"pids": @[ @4412 ] },
+                            @"right": @{ @"type": @"leaf", @"zoom": @"fullscreen", @"apps": @[ @"zoom_app" ], @"ids": @[ @8317 ], @"pids": @[ @4412 ] } };
+    struct window_node *root = layout_store_build_tree(tree, 10, list, used, 2);
+    bool is_own = root && root->left && root->left->zoom == root, is_other = root && root->right && root->right->zoom;
+    if (root) { free(root->left); free(root->right); free(root); }
+    ANGRY_ASSERT_ALL("a zoom must come back for the window that had it, and not for another one in its leaf",
+                     is_own,
+                     !is_other);
+}
+
+ANGRY_TEST(ignoresTreeWithoutAnyOfItsWindows) {
+    struct application app = { .pid = 4411, .name = "tree_app" };
+    struct window window = { .id = 8313, .application = &app };
+    struct window *list[] = { &window };
+    NSDictionary *tree = @{ @"type": @"leaf", @"apps": @[ @"tree_app" ], @"ids": @[ @8314 ], @"pids": @[ @4411 ] };
+    ANGRY_ASSERT(!layout_store_tree_has_window(tree, list, 1), "a tree must not be used for other windows of the same application only");
+}
+
+ANGRY_TEST(keepsSavedPlacesWhileConfigIsLoading) {
+    NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"yabai-plus_wait_test.json"];
+    layout_store_read_places(path);
+    g_space_manager.is_waiting_for_config = true;
+    layout_store_save_places();
+    g_space_manager.is_waiting_for_config = false;
+    bool is_written = [[NSFileManager defaultManager] fileExistsAtPath:path];
+    forget_places_file(path);
+    ANGRY_ASSERT(!is_written, "the places must not be overwritten before the layouts are there");
 }
 
 ANGRY_TEST(matchesSessionEntriesWithTheWindowsThatFitBest) {

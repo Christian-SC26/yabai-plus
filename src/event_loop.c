@@ -2738,6 +2738,11 @@ static EVENT_HANDLER(MISSION_CONTROL_ENTER)
     event_signal_push(SIGNAL_MISSION_CONTROL_ENTER, (void*)(uintptr_t)g_mission_control_mode);
 }
 
+static EVENT_HANDLER(CONFIG_LOADED)
+{
+    space_manager_config_loaded(&g_space_manager);
+}
+
 static EVENT_HANDLER(WINDOW_PLACES_CHANGED)
 {
     layout_store_save_places();
