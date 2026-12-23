@@ -380,120 +380,67 @@ ANGRY_TEST(stopsLaunchdServiceInMockEnvironment)
     ANGRY_ASSERT(res == 0, "expected service_stop to unload and disable service");
 }
 
-ANGRY_TEST(comparesExecutableCopiesByContent)
-{
-    char a[] = "/tmp/yabai-plus_test_equal_a", b[] = "/tmp/yabai-plus_test_equal_b", c[] = "/tmp/yabai-plus_test_equal_c";
-    FILE *f;
-    f = fopen(a, "w"); fputs("same bytes", f); fclose(f);
-    f = fopen(b, "w"); fputs("same bytes", f); fclose(f);
-    f = fopen(c, "w"); fputs("other byte", f); fclose(f);
-    bool same = service_files_equal(a, b);
-    bool other = service_files_equal(a, c);
-    bool missing = service_files_equal(a, "/tmp/yabai-plus_test_equal_missing");
-    unlink(a); unlink(b); unlink(c);
-    ANGRY_ASSERT_ALL("expected only files with the same bytes to compare equal", same, !other, !missing);
-}
-
 ANGRY_TEST(readsWhichExecutableServiceFileRuns)
 {
     char path[] = "/tmp/yabai-plus_test_runs.plist";
-    service_install_internal(path, "/Users/x/Library/Application Support/yabai-plus/yabai-plus");
-    bool runs_copy = service_plist_runs(path, "/Users/x/Library/Application Support/yabai-plus/yabai-plus");
-    bool runs_brew = service_plist_runs(path, "/opt/homebrew/bin/yabai");
+    service_install_internal(path, "/Applications/yabai+.app/Contents/MacOS/yabai+");
+    bool runs_app = service_plist_runs(path, "/Applications/yabai+.app/Contents/MacOS/yabai+");
+    bool runs_other = service_plist_runs(path, "/opt/homebrew/bin/yabai");
     unlink(path);
-    ANGRY_ASSERT_ALL("expected the service file to name the executable it was written for", runs_copy, !runs_brew);
+    ANGRY_ASSERT_ALL("expected the service file to name the executable it was written for", runs_app, !runs_other);
 }
 
-ANGRY_TEST(movesServiceToStableExecutableCopyOnRestart)
+ANGRY_TEST(movesServiceToRunningExecutableOnRestart)
 {
     g_mock_home = "/tmp/yabai-plus_mock_home";
     char *p = populate_plist_path();
-    char *exe = populate_executable_path();
+    char *exe = service_executable();
     ensure_directory_exists(p);
-    service_install_internal(p, "/opt/homebrew/Cellar/yabai/7.7.0/bin/yabai");
+    service_install_internal(p, "/Users/x/Downloads/yabai+.app/Contents/MacOS/yabai+");
     int res = service_restart();
-    bool runs_copy = service_plist_runs(p, exe);
-    char self[PATH_MAX];
-    unsigned int size = sizeof(self);
-    _NSGetExecutablePath(self, &size);
-    bool copied = service_files_equal(self, exe);
+    bool runs_self = service_plist_runs(p, exe);
     unlink(p);
-    unlink(exe);
     free(p);
     free(exe);
     g_mock_home = NULL;
-    ANGRY_ASSERT_ALL("expected the restart to copy yabai to a stable path and point the service at it",
-                     res == 0, runs_copy, copied);
+    ANGRY_ASSERT_ALL("expected the restart to point the service at the application that was asked to restart it",
+                     res == 0, runs_self);
 }
 
-ANGRY_TEST(keepsIconAttributesInStableExecutableCopy)
+ANGRY_TEST(ignoresExecutableThatWasNotReplaced)
 {
-    g_mock_home = "/tmp/yabai-plus_mock_home";
-    char *exe = populate_executable_path();
-    unlink(exe);
-    char self[PATH_MAX];
-    unsigned int size = sizeof(self);
-    _NSGetExecutablePath(self, &size);
-    char source[PATH_MAX];
-    realpath(self, source);
-    setxattr(source, "com.yabai.test-icon", "icon", 4, 0, 0);
-    char *copy = service_sync_executable();
-    char value[8] = {0};
-    ssize_t length = getxattr(copy, "com.yabai.test-icon", value, sizeof(value), 0, 0);
-    removexattr(source, "com.yabai.test-icon", 0);
-    unlink(copy);
-    free(copy);
-    free(exe);
-    g_mock_home = NULL;
-    ANGRY_ASSERT(length == 4 && memcmp(value, "icon", 4) == 0, "expected the copy to keep the extended attributes that hold the icon");
+    bool first = service_executable_was_replaced();
+    bool second = service_executable_was_replaced();
+    ANGRY_ASSERT_ALL("expected no update to be reported while the executable is the same", !first, !second);
 }
 
-static void angry_write_file(const char *path, const char *text)
+ANGRY_TEST(extendsPathWithMissingFoldersOnly)
 {
-    FILE *f = fopen(path, "w");
-    fputs(text, f);
-    fclose(f);
-    chmod(path, 0755);
+    char *before = strdup(getenv("PATH"));
+    setenv("PATH", "/usr/bin:/usr/local/bin", 1);
+    app_extend_path();
+    char *once = strdup(getenv("PATH"));
+    app_extend_path();
+    bool same = strcmp(once, getenv("PATH")) == 0;
+    bool starts = strncmp(once, "/usr/bin:/usr/local/bin:/opt/homebrew/bin:", 42) == 0;
+    setenv("PATH", before, 1);
+    free(before);
+    free(once);
+    ANGRY_ASSERT_ALL("expected each missing folder to be added once, after the others", same, starts);
 }
 
-ANGRY_TEST(findsNewerBuildOnPath)
+ANGRY_TEST(tellsOpenedApplicationFromService)
 {
-    mkdir("/tmp/yabai-plus_test_path_a", 0755);
-    mkdir("/tmp/yabai-plus_test_path_b", 0755);
-    angry_write_file("/tmp/yabai-plus_test_path_self", "old build");
-    angry_write_file("/tmp/yabai-plus_test_path_b/yabai-plus", "new build");
-    char *newer = service_newer_executable_on_path("/tmp/yabai-plus_test_path_self", "/tmp/yabai-plus_test_path_a:/tmp/yabai-plus_test_path_b");
-    bool found = newer && strstr(newer, "/yabai-plus_test_path_b/yabai-plus");
-    free(newer);
-    unlink("/tmp/yabai-plus_test_path_b/yabai-plus");
-    unlink("/tmp/yabai-plus_test_path_self");
-    rmdir("/tmp/yabai-plus_test_path_a");
-    rmdir("/tmp/yabai-plus_test_path_b");
-    ANGRY_ASSERT(found, "expected the first yabai on PATH to be reported when it is a different build");
-}
-
-ANGRY_TEST(ignoresSameBuildOnPath)
-{
-    mkdir("/tmp/yabai-plus_test_path_c", 0755);
-    angry_write_file("/tmp/yabai-plus_test_path_self2", "same build");
-    angry_write_file("/tmp/yabai-plus_test_path_c/yabai-plus", "same build");
-    char *newer = service_newer_executable_on_path("/tmp/yabai-plus_test_path_self2", "/tmp/yabai-plus_test_path_c");
-    unlink("/tmp/yabai-plus_test_path_c/yabai-plus");
-    unlink("/tmp/yabai-plus_test_path_self2");
-    rmdir("/tmp/yabai-plus_test_path_c");
-    ANGRY_ASSERT(newer == NULL, "expected the same build on PATH to be no reason to restart");
-}
-
-ANGRY_TEST(skipsRunningExecutableOnPath)
-{
-    mkdir("/tmp/yabai-plus_test_path_d", 0755);
-    angry_write_file("/tmp/yabai-plus_test_path_d/yabai-plus", "running build");
-    char self[PATH_MAX];
-    realpath("/tmp/yabai-plus_test_path_d/yabai-plus", self);
-    char *newer = service_newer_executable_on_path(self, "/tmp/yabai-plus_test_path_d");
-    unlink("/tmp/yabai-plus_test_path_d/yabai-plus");
-    rmdir("/tmp/yabai-plus_test_path_d");
-    ANGRY_ASSERT(newer == NULL, "expected the running executable on PATH to be skipped");
+    char *before = getenv("XPC_SERVICE_NAME") ? strdup(getenv("XPC_SERVICE_NAME")) : NULL;
+    setenv("XPC_SERVICE_NAME", "application.com.christian-sc26.yabai-plus.1234.5678", 1);
+    bool opened = app_was_opened();
+    setenv("XPC_SERVICE_NAME", "com.christian-sc26.yabai-plus", 1);
+    bool service = app_was_opened();
+    setenv("XPC_SERVICE_NAME", "application.com.mitchellh.ghostty.1.2", 1);
+    bool terminal = app_was_opened();
+    if (before) setenv("XPC_SERVICE_NAME", before, 1); else unsetenv("XPC_SERVICE_NAME");
+    free(before);
+    ANGRY_ASSERT_ALL("expected only a yabai+ that was opened as an application to hand over", opened, !service, !terminal);
 }
 
 ANGRY_TEST(stopsSpringAtItsTarget)

@@ -5,9 +5,22 @@ struct AdvancedGroup: View {
 
     var body: some View {
         Section {
-            Toggle(localized("Show the icon", "Показывать значок"), isOn: $model.showsIcon)
+            Toggle(localized("Start at login", "Запускать при входе в систему"), isOn: $model.startsAtLogin)
+            Toggle(localized("Show the icon in the menu bar", "Показывать значок в строке меню"), isOn: $model.showsIcon)
+            LabeledContent {
+                if let link = model.commandLink {
+                    Text(verbatim: link.path)
+                } else {
+                    Button(localized("Install", "Установить")) {
+                        Task { await model.installCommand() }
+                    }
+                }
+            } label: {
+                Text(verbatim: localized("Command for the terminal", "Команда для терминала"))
+                Text(verbatim: localized("yabai-plus, also for key bindings and scripts.", "yabai-plus, в том числе для сочетаний клавиш и скриптов."))
+            }
         } header: {
-            Text(verbatim: localized("Menu bar", "Строка меню"))
+            Text(verbatim: "yabai+")
         }
         Section {
             LabeledContent {

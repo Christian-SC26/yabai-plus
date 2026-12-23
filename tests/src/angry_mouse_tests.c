@@ -404,8 +404,8 @@ ANGRY_TEST(checksAllApplicationsTrustWithPromptAtStartup)
 {
     bool has_target_api = dlsym(RTLD_DEFAULT, "kAXTrustedCheckOptionTargetBundleIdentifier") &&
                           dlsym(RTLD_DEFAULT, "kAXTrustedCheckTargetAllApplications");
-    bool trusted = ax_privilege();
-    ANGRY_ASSERT_ALL("ax_privilege must prompt and request all-applications trust when supported",
+    bool trusted = ax_is_trusted(true);
+    ANGRY_ASSERT_ALL("the check at startup must prompt and request all-applications trust when supported",
                      trusted,
                      g_mock_ax_trusted_calls == 1,
                      g_mock_ax_last_prompt == true,

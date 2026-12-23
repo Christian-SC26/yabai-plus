@@ -6,6 +6,11 @@ unsigned char __src_osax_rfs_payload[1];
 unsigned int __src_osax_rfs_payload_len;
 
 #include "../../src/manifest.m"
+#include "../../src/client.c"
+
+// NOTE: the Swift part is not linked here.
+void app_show_wrong_folder(void) { }
+void app_show_start_failure(void) { }
 #include <dlfcn.h>
 #include <poll.h>
 
@@ -868,17 +873,15 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(allowsUserNotificationPresentation)                             \
     ANGRY_ENTRY(profilesExecutionTimerAndPrintsResults)                         \
     ANGRY_ENTRY(populatesLaunchdServicePlist)                                   \
-    ANGRY_ENTRY(comparesExecutableCopiesByContent)                          \
     ANGRY_ENTRY(readsWhichExecutableServiceFileRuns)                        \
-    ANGRY_ENTRY(movesServiceToStableExecutableCopyOnRestart)                \
-    ANGRY_ENTRY(keepsIconAttributesInStableExecutableCopy)                 \
+    ANGRY_ENTRY(movesServiceToRunningExecutableOnRestart)                   \
+    ANGRY_ENTRY(ignoresExecutableThatWasNotReplaced)                        \
+    ANGRY_ENTRY(extendsPathWithMissingFoldersOnly)                          \
+    ANGRY_ENTRY(tellsOpenedApplicationFromService)                          \
     ANGRY_ENTRY(stopsSpringAtItsTarget)                                    \
     ANGRY_ENTRY(keepsSpeedOfSpringThatGetsAnotherTarget)                   \
     ANGRY_ENTRY(rollsOnWithoutGettingFasterOrGoingTooFar)                  \
     ANGRY_ENTRY(reportsWindowAsSlidingUntilItsEnd)                         \
-    ANGRY_ENTRY(findsNewerBuildOnPath)                                      \
-    ANGRY_ENTRY(ignoresSameBuildOnPath)                                     \
-    ANGRY_ENTRY(skipsRunningExecutableOnPath)                               \
     ANGRY_ENTRY(reenablesMouseTapWhileTrusted)                              \
     ANGRY_ENTRY(checksAllApplicationsTrustWithPromptAtStartup)              \
     ANGRY_ENTRY(checksAllApplicationsTrustWithoutPromptOnMouseTap)          \

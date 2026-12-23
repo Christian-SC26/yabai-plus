@@ -37,6 +37,18 @@ final class SettingsModel {
     }
     @ObservationIgnored var showIcon: ((Bool) -> Void)?
 
+    /// Where the command for the terminal is, if it is installed.
+    private(set) var commandLink = TerminalCommand.link
+
+    private var isEnabledAtLogin = true
+    var startsAtLogin: Bool {
+        get { isEnabledAtLogin }
+        set {
+            isEnabledAtLogin = newValue
+            Task { await Self.setStartsAtLogin(newValue) }
+        }
+    }
+
     /// What the daemon uses now, by the key of the setting.
     private var values: [String: String] = [:]
 
@@ -76,6 +88,29 @@ final class SettingsModel {
     func load() async {
         await load(SettingsSection.allCases.flatMap(\.groups).flatMap(\.settings).map(\.key))
         hasScriptingAddition = await Daemon.shared.hasScriptingAddition()
+        isEnabledAtLogin = await Self.readStartsAtLogin()
+        commandLink = TerminalCommand.link
+    }
+
+    func installCommand() async {
+        do {
+            try await TerminalCommand.install()
+        } catch let error as TerminalCommand.Failure {
+            failure = error.message
+        } catch {
+            failure = error.localizedDescription
+        }
+        commandLink = TerminalCommand.link
+    }
+
+    @concurrent
+    private static func readStartsAtLogin() async -> Bool {
+        app_starts_at_login()
+    }
+
+    @concurrent
+    private static func setStartsAtLogin(_ isEnabled: Bool) async {
+        app_set_starts_at_login(isEnabled)
     }
 
     func load(_ keys: [String]) async {

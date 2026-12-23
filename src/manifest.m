@@ -71,6 +71,7 @@
 #include "mouse_handler.h"
 #include "layout_store.h"
 #include "event_serialize.h"
+#include "client.h"
 #include "app.h"
 
 #include "sa.m"

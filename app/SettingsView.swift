@@ -18,7 +18,7 @@ struct SettingsView: View {
                 SearchResults(model: model, search: model.search)
             }
         }
-        .alert(localized("The setting was not changed", "Настройка не изменилась"), isPresented: $model.hasFailure) {
+        .alert(localized("That did not work", "Не получилось"), isPresented: $model.hasFailure) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(verbatim: model.failure ?? "")

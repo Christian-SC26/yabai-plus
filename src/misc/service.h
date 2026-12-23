@@ -1,13 +1,9 @@
 #ifndef SERVICE_H
 #define SERVICE_H
 
-#include <copyfile.h>
-#include <sys/xattr.h>
-
 #define _PATH_LAUNCHCTL   "/bin/launchctl"
 #define _NAME_YABAI_PLIST YABAI_BUNDLE_ID
 #define _PATH_YABAI_PLIST "%s/Library/LaunchAgents/"_NAME_YABAI_PLIST".plist"
-#define _PATH_YABAI_EXECUTABLE "%s/Library/Application Support/" YABAI_NAME "/" YABAI_NAME
 
 #define _YABAI_PLIST \
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" \
@@ -16,6 +12,8 @@
     "<dict>\n" \
     "    <key>Label</key>\n" \
     "    <string>"_NAME_YABAI_PLIST"</string>\n" \
+    "    <key>AssociatedBundleIdentifiers</key>\n" \
+    "    <string>"YABAI_BUNDLE_ID"</string>\n" \
     "    <key>ProgramArguments</key>\n" \
     "    <array>\n" \
     "        <string>%s</string>\n" \
@@ -108,11 +106,6 @@ static char *populate_plist_path(void)
     return populate_home_path(_PATH_YABAI_PLIST);
 }
 
-static char *populate_executable_path(void)
-{
-    return populate_home_path(_PATH_YABAI_EXECUTABLE);
-}
-
 static char *populate_plist(int *length, char *exe_path)
 {
     char *user = getenv("USER");
@@ -158,35 +151,7 @@ static inline void ensure_directory_exists(char *yabai_plist_path)
     }
 }
 
-static bool service_files_equal(const char *a, const char *b)
-{
-    struct stat sa, sb;
-    if (stat(a, &sa) != 0 || stat(b, &sb) != 0 || sa.st_size != sb.st_size) return false;
-
-    FILE *fa = fopen(a, "rb");
-    FILE *fb = fopen(b, "rb");
-    bool equal = fa && fb;
-
-    char ba[65536], bb[65536];
-    while (equal) {
-        size_t na = fread(ba, 1, sizeof(ba), fa);
-        size_t nb = fread(bb, 1, sizeof(bb), fb);
-        if (na != nb || memcmp(ba, bb, na) != 0) equal = false;
-        if (na == 0) break;
-    }
-
-    if (fa) fclose(fa);
-    if (fb) fclose(fb);
-    return equal;
-}
-
-//
-// NOTE: macOS keeps the Accessibility grant of a plain executable by its path and its designated requirement. Homebrew puts every version under a new Cellar path, so the service
-// runs a copy at a path that stays the same; a new build signed with the same Developer ID keeps the
-// grant there. The copy is written next to it and renamed over it: a signed binary overwritten in
-// place gets the process killed by the kernel at launch.
-//
-static char *service_sync_executable(void)
+static char *service_executable(void)
 {
     char exe_path[4096];
     unsigned int exe_path_size = sizeof(exe_path);
@@ -194,30 +159,26 @@ static char *service_sync_executable(void)
         error("yabai-plus: unable to retrieve path of executable! abort..\n");
     }
 
-    char source[PATH_MAX];
-    if (!realpath(exe_path, source)) {
+    char *result = realpath(exe_path, NULL);
+    if (!result) {
         error("yabai-plus: unable to resolve path of executable! abort..\n");
     }
 
-    char *target = populate_executable_path();
-    if (string_equals(source, target) || service_files_equal(source, target)) return target;
+    return result;
+}
 
-    char temp[PATH_MAX];
-    snprintf(temp, sizeof(temp), "%s.new", target);
-    ensure_directory_exists(target);
+// NOTE: an update puts another file at the same path. The first call remembers the one that runs.
+static bool service_executable_was_replaced(void)
+{
+    static struct stat running;
+    struct stat now;
 
-    // NOTE: the extended attributes carry the yabai icon that System Settings shows next to the grant.
-    bool copied = copyfile(source, temp, NULL, COPYFILE_DATA | COPYFILE_XATTR) == 0;
-    if (copied) removexattr(temp, "com.apple.quarantine", 0);
+    char *path = service_executable();
+    bool exists = stat(path, &now) == 0;
+    free(path);
 
-    if (!copied || chmod(temp, 0755) != 0 || rename(temp, target) != 0) {
-        unlink(temp);
-        warn("yabai-plus: could not copy '%s' to '%s', the service runs it from where it is..\n", source, target);
-        free(target);
-        return string_copy(source);
-    }
-
-    return target;
+    if (!running.st_ino) running = now;
+    return exists && (now.st_ino != running.st_ino || now.st_mtime != running.st_mtime);
 }
 
 static bool service_plist_runs(char *yabai_plist_path, char *exe_path)
@@ -234,41 +195,47 @@ static bool service_plist_runs(char *yabai_plist_path, char *exe_path)
     return strstr(contents, needle) != NULL;
 }
 
-//
-// NOTE: the first yabai on PATH other than the running one, when it is a different build. The service
-// runs its own copy, which `brew upgrade` does not touch; `yabai-plus --restart-service` picks the new one up.
-//
-static char *service_newer_executable_on_path(const char *self, const char *path_env)
+static void populate_service_target(char *buffer, int size)
 {
-    if (!path_env) return NULL;
-
-    char *paths = string_copy((char *) path_env);
-    char *result = NULL;
-
-    for (char *dir = strtok(paths, ":"); dir; dir = strtok(NULL, ":")) {
-        char candidate[PATH_MAX], resolved[PATH_MAX];
-        snprintf(candidate, sizeof(candidate), "%s/" YABAI_NAME, dir);
-        if (access(candidate, X_OK) != 0 || !realpath(candidate, resolved) || string_equals(resolved, (char *) self)) continue;
-
-        if (!service_files_equal(resolved, self)) result = string_copy(resolved);
-        break;
-    }
-
-    free(paths);
-    return result;
+    snprintf(buffer, size, "gui/%d/%s", getuid(), _NAME_YABAI_PLIST);
 }
 
-static char *service_newer_executable(void)
+static void service_set_enabled(bool enabled)
 {
-    char exe_path[4096], self[PATH_MAX];
-    unsigned int exe_path_size = sizeof(exe_path);
-    if (_NSGetExecutablePath(exe_path, &exe_path_size) < 0 || !realpath(exe_path, self)) return NULL;
+    char target[MAXLEN];
+    populate_service_target(target, sizeof(target));
 
-    char *copy = populate_executable_path();
-    bool runs_copy = string_equals(self, copy);
-    free(copy);
+    const char *const args[] = { _PATH_LAUNCHCTL, enabled ? "enable" : "disable", target, NULL };
+    safe_exec((char *const*)args, true);
+}
 
-    return runs_copy ? service_newer_executable_on_path(self, getenv("PATH")) : NULL;
+//
+// NOTE: a disabled service is not loaded at login, and can not be loaded at all. One that runs is not affected.
+//
+static bool service_is_enabled(void)
+{
+    char command[MAXLEN];
+    snprintf(command, sizeof(command), _PATH_LAUNCHCTL " print-disabled gui/%d 2>/dev/null", getuid());
+
+    FILE *handle = popen(command, "r");
+    if (!handle) return true;
+
+    bool enabled = true;
+    char line[MAXLEN];
+    while (fgets(line, sizeof(line), handle)) {
+        if (strstr(line, "\"" _NAME_YABAI_PLIST "\"")) enabled = !strstr(line, "disabled") && !strstr(line, "true");
+    }
+
+    pclose(handle);
+    return enabled;
+}
+
+// NOTE: what was chosen in the settings. The state of the service is not enough, as --stop-service disables it as well.
+static bool service_should_start_at_login(void)
+{
+    Boolean exists = false;
+    Boolean value = CFPreferencesGetAppBooleanValue(CFSTR("startsAtLogin"), CFSTR(YABAI_BUNDLE_ID), &exists);
+    return !exists || value;
 }
 
 static int service_install_internal(char *yabai_plist_path, char *exe_path)
@@ -295,7 +262,7 @@ static int service_install(void)
         error("yabai-plus: service file '%s' is already installed! abort..\n", yabai_plist_path);
     }
 
-    return service_install_internal(yabai_plist_path, service_sync_executable());
+    return service_install_internal(yabai_plist_path, service_executable());
 }
 
 static int service_uninstall(void)
@@ -305,10 +272,6 @@ static int service_uninstall(void)
     if (!file_exists(yabai_plist_path)) {
         error("yabai-plus: service file '%s' is not installed! abort..\n", yabai_plist_path);
     }
-
-    char *exe_path = populate_executable_path();
-    unlink(exe_path);
-    free(exe_path);
 
     return unlink(yabai_plist_path) == 0 ? 0 : 1;
 }
@@ -326,6 +289,9 @@ static int service_reload(char *yabai_plist_path)
     const char *const args[] = { _PATH_LAUNCHCTL, "bootout", domain_target, yabai_plist_path, NULL };
     safe_exec((char *const*)args, true);
 
+    bool enabled = service_is_enabled();
+    if (!enabled) service_set_enabled(true);
+
     const char *const args2[] = { _PATH_LAUNCHCTL, "bootstrap", domain_target, yabai_plist_path, NULL };
     int result = 1;
     for (int attempt = 0; attempt < 20 && result != 0; ++attempt) {
@@ -333,13 +299,14 @@ static int service_reload(char *yabai_plist_path)
         result = safe_exec((char *const*)args2, attempt < 19);
     }
 
+    if (!enabled) service_set_enabled(false);
     return result;
 }
 
 static int service_start(void)
 {
     char *yabai_plist_path = populate_plist_path();
-    char *exe_path = service_sync_executable();
+    char *exe_path = service_executable();
     bool rewritten = false;
 
     if (!file_exists(yabai_plist_path)) {
@@ -358,7 +325,7 @@ static int service_start(void)
     }
 
     char service_target[MAXLEN];
-    snprintf(service_target, sizeof(service_target), "gui/%d/%s", getuid(), _NAME_YABAI_PLIST);
+    populate_service_target(service_target, sizeof(service_target));
 
     char domain_target[MAXLEN];
     snprintf(domain_target, sizeof(domain_target), "gui/%d", getuid());
@@ -388,7 +355,9 @@ static int service_start(void)
         //
 
         const char *const args2[] = { _PATH_LAUNCHCTL, "bootstrap", domain_target, yabai_plist_path, NULL };
-        return safe_exec((char *const*)args2, false);
+        int result = safe_exec((char *const*)args2, false);
+        if (!service_should_start_at_login()) service_set_enabled(false);
+        return result;
     } else if (rewritten) {
         return service_reload(yabai_plist_path);
     } else {
@@ -411,7 +380,7 @@ static int service_restart(void)
         error("yabai-plus: service file '%s' is not installed! abort..\n", yabai_plist_path);
     }
 
-    char *exe_path = service_sync_executable();
+    char *exe_path = service_executable();
     if (!service_plist_runs(yabai_plist_path, exe_path)) {
         warn("yabai-plus: updating service file '%s' to run '%s'..\n", yabai_plist_path, exe_path);
         if (service_install_internal(yabai_plist_path, exe_path)) {
@@ -421,7 +390,7 @@ static int service_restart(void)
     }
 
     char service_target[MAXLEN];
-    snprintf(service_target, sizeof(service_target), "gui/%d/%s", getuid(), _NAME_YABAI_PLIST);
+    populate_service_target(service_target, sizeof(service_target));
 
     const char *const args[] = { _PATH_LAUNCHCTL, "kickstart", "-k", service_target, NULL };
     return safe_exec((char *const*)args, false);
@@ -435,7 +404,7 @@ static int service_stop(void)
     }
 
     char service_target[MAXLEN];
-    snprintf(service_target, sizeof(service_target), "gui/%d/%s", getuid(), _NAME_YABAI_PLIST);
+    populate_service_target(service_target, sizeof(service_target));
 
     char domain_target[MAXLEN];
     snprintf(domain_target, sizeof(domain_target), "gui/%d", getuid());

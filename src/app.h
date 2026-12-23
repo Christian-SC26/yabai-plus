@@ -24,11 +24,23 @@ const char *app_config_file(void);
 // NOTE: macOS does not let an application take focus unless it was clicked, which `yabai-plus --settings` is not.
 void app_focus_window(uint32_t window_id);
 
-// NOTE: the build that is installed now, which is not the one that runs if it was updated since. Has to be freed.
-char *app_newest_executable(void);
+// NOTE: what yabai+ needs to run. Asking for access shows the dialog of macOS that leads to the right place in System Settings.
+bool app_has_access(void);
+void app_ask_for_access(void);
+bool app_has_separate_spaces(void);
 
-// NOTE: these are in app/App.swift, for the main thread.
+// NOTE: these run launchctl, so not on the main thread either.
+bool app_starts_at_login(void);
+void app_set_starts_at_login(bool enabled);
+
+//
+// NOTE: these are in app/App.swift, for the main thread. app_welcome returns once everything that yabai+ needs is there.
+//
+
+void app_welcome(void);
 void app_begin(int config_pid);
 void app_show_settings(void);
+void app_show_wrong_folder(void);
+void app_show_start_failure(void);
 
 #endif

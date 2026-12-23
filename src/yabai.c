@@ -1,4 +1,3 @@
-#define SOCKET_PATH_FMT         "/tmp/" YABAI_NAME "_%s.socket"
 #define LCFILE_PATH_FMT         "/tmp/" YABAI_NAME "_%s.lock"
 
 #define SCRPT_ADD_LOAD_OPT      "--load-sa"
@@ -11,8 +10,6 @@
 #define SERVICE_RESTART_OPT     "--restart-service"
 #define SERVICE_STOP_OPT        "--stop-service"
 #define SETTINGS_OPT            "--settings"
-#define CLIENT_OPT_LONG         "--message"
-#define CLIENT_OPT_SHRT         "-m"
 #define CONFIG_OPT_LONG         "--config"
 #define CONFIG_OPT_SHRT         "-c"
 #define DEBUG_VERBOSE_OPT_LONG  "--verbose"
@@ -50,83 +47,6 @@ char g_lock_file[MAXLEN];
 int g_connection;
 bool g_verbose;
 pid_t g_pid;
-
-static int client_send_message(int argc, char **argv)
-{
-    if (argc <= 1) {
-        error("yabai-plus-msg: no arguments given! abort..\n");
-    }
-
-    char *user = getenv("USER");
-    if (!user) {
-        error("yabai-plus-msg: 'env USER' not set! abort..\n");
-    }
-
-    int message_length = argc;
-    int argl[argc];
-
-    for (int i = 1; i < argc; ++i) {
-        argl[i] = strlen(argv[i]);
-        message_length += argl[i];
-    }
-
-    char *message = malloc(sizeof(int)+message_length);
-    char *temp = sizeof(int)+message;
-
-    memcpy(message, &message_length, sizeof(int));
-    for (int i = 1; i < argc; ++i) {
-        memcpy(temp, argv[i], argl[i]);
-        temp += argl[i];
-        *temp++ = '\0';
-    }
-    *temp++ = '\0';
-
-    int sockfd;
-    char socket_file[MAXLEN];
-    snprintf(socket_file, sizeof(socket_file), SOCKET_PATH_FMT, user);
-
-    if (!socket_open(&sockfd)) {
-        error("yabai-plus-msg: failed to open socket..\n");
-    }
-
-    if (!socket_connect(sockfd, socket_file)) {
-        error("yabai-plus-msg: failed to connect to socket..\n");
-    }
-
-    if (send(sockfd, message, sizeof(int)+message_length, 0) == -1) {
-        error("yabai-plus-msg: failed to send data..\n");
-    }
-
-    shutdown(sockfd, SHUT_WR);
-    free(message);
-
-    int result = EXIT_SUCCESS;
-    FILE *output = stdout;
-    int bytes_read = 0;
-    char rsp[BUFSIZ];
-
-    while ((bytes_read = read(sockfd, rsp, sizeof(rsp)-1)) > 0) {
-        rsp[bytes_read] = '\0';
-
-        // NOTE: each error starts with the failure character, and can come after other output.
-        for (char *text = rsp; text;) {
-            char *failure = strchr(text, FAILURE_MESSAGE[0]);
-            if (failure) *failure++ = '\0';
-
-            fputs(text, output);
-            fflush(output);
-
-            if (failure) {
-                result = EXIT_FAILURE;
-                output = stderr;
-            }
-            text = failure;
-        }
-    }
-
-    socket_close(sockfd);
-    return result;
-}
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -186,21 +106,15 @@ static inline bool configure_settings_and_acquire_lock(void)
 #pragma clang diagnostic pop
 
 //
-// NOTE: once at startup and then every hour, so an upgrade without `yabai-plus --restart-service` is noticed.
-// Each new build is reported once.
+// NOTE: at startup and then every hour, so that an update of the application is noticed. It is reported once.
 //
 static void check_for_newer_build(void)
 {
-    static char *reported;
-
-    char *newer = service_newer_executable();
-    if (newer && (!reported || !string_equals(newer, reported))) {
-        warn("yabai-plus: '%s' is a different build than the one running, run 'yabai-plus --restart-service' to switch to it\n", newer);
-        notify("update", "A new " YABAI_NAME " is installed. Run yabai-plus --restart-service to switch to it.");
-        free(reported);
-        reported = newer;
-    } else {
-        free(newer);
+    static bool reported;
+    if (!reported && service_executable_was_replaced()) {
+        reported = true;
+        warn("yabai-plus: the application was updated, run 'yabai-plus --restart-service' to switch to the new version\n");
+        notify("update", "A new yabai+ is installed. Restart yabai+ from the menu bar to switch to it.");
     }
 
     static dispatch_source_t timer;
@@ -254,11 +168,6 @@ static void parse_arguments(int argc, char **argv)
         (string_equals(argv[1], VERSION_OPT_SHRT))) {
         fprintf(stdout, YABAI_NAME "-v%d.%d.%d\n", MAJOR, MINOR, PATCH);
         exit(EXIT_SUCCESS);
-    }
-
-    if ((string_equals(argv[1], CLIENT_OPT_LONG)) ||
-        (string_equals(argv[1], CLIENT_OPT_SHRT))) {
-        exit(client_send_message(argc-1, argv+1));
     }
 
     if (string_equals(argv[1], SETTINGS_OPT)) {
@@ -329,12 +238,12 @@ int main(int argc, char **argv)
         require("yabai-plus: running as root is not allowed! abort..\n");
     }
 
-    if (!ax_privilege()) {
-        require("yabai-plus: could not access accessibility features! abort..\n");
+    if (app_was_opened()) {
+        return app_hand_over();
     }
 
-    if (!(SLSGetSpaceManagementMode(SLSMainConnectionID()) == 1)) {
-        require("yabai-plus: 'display has separate spaces' is disabled! abort..\n");
+    if (!app_has_access() || !app_has_separate_spaces()) {
+        app_welcome();
     }
 
     if (!ts_init(MEGABYTES(8))) {
@@ -402,14 +311,16 @@ int main(int argc, char **argv)
     //
     mouse_handler_begin(&g_mouse_state, MOUSE_EVENT_MASK);
 
+    // NOTE: before the message loop, as a yabai+ that hands over waits for that one. The block runs once this thread is done here.
+    int settings_token;
+    notify_register_dispatch(APP_SETTINGS_NOTIFICATION, &settings_token, dispatch_get_main_queue(), ^(int token) { (void) token; app_show_settings(); });
+
     if (!message_loop_begin(g_socket_file)) {
         error("yabai-plus: could not start message loop! abort..\n");
     }
 
+    app_extend_path();
     app_begin(exec_config_file(g_config_file, sizeof(g_config_file)));
-
-    int settings_token;
-    notify_register_dispatch(APP_SETTINGS_NOTIFICATION, &settings_token, dispatch_get_main_queue(), ^(int token) { (void) token; app_show_settings(); });
 
     [NSApp run];
 

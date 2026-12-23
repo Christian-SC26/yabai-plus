@@ -25,10 +25,8 @@ enum AppActions {
     }
 
     static func restart() {
-        let path = app_newest_executable()
-        defer { free(path) }
-        guard let path else { return }
-        _ = try? Process.run(URL(filePath: String(cString: path)), arguments: ["--restart-service"])
+        guard let executable = Bundle.main.executableURL else { return }
+        _ = try? Process.run(executable, arguments: ["--restart-service"])
     }
 
     // NOTE: launchd starts it again after any other end.

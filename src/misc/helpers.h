@@ -365,11 +365,6 @@ static inline bool ax_is_trusted(bool prompt)
     return result;
 }
 
-static inline bool ax_privilege(void)
-{
-    return ax_is_trusted(true);
-}
-
 static inline uint32_t ax_window_id(AXUIElementRef ref)
 {
     uint32_t wid = 0;

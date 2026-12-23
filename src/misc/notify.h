@@ -20,7 +20,7 @@ static NSImage *g_notify_img;
 static bool notify_init(void)
 {
     [[NSUserNotificationCenter defaultUserNotificationCenter] setDelegate:[NotifyDelegate alloc]];
-    g_notify_img = [[[NSWorkspace sharedWorkspace] iconForFile:[[[NSBundle mainBundle] executablePath] stringByResolvingSymlinksInPath]] retain];
+    g_notify_img = [[[NSWorkspace sharedWorkspace] iconForFile:[[NSBundle mainBundle] bundlePath]] retain];
     g_notify_init = true;
 
     return true;
