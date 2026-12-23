@@ -1,4 +1,4 @@
-name: Update Homebrew Formula
+name: Update Homebrew Cask
 
 on:
   release:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to update formula for'
+        description: 'Release tag to update the cask for'
         required: true
 
 jobs:
@@ -24,14 +24,14 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "Processing release tag: ${TAG}"
 
-      - name: Download release tarball & compute SHA-256
+      - name: Download release archive & compute SHA-256
         id: sha
         run: |
           TAG="${{ steps.vars.outputs.tag }}"
-          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/yabai-plus-${TAG}.tar.gz"
+          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/yabai-plus-${TAG}.zip"
           echo "Downloading from: ${URL}"
-          curl -f -sL "${URL}" -o yabai-plus.tar.gz
-          SHA256=$(sha256sum yabai-plus.tar.gz | awk '{print $1}')
+          curl -f -sL "${URL}" -o yabai-plus.zip
+          SHA256=$(sha256sum yabai-plus.zip | awk '{print $1}')
           if [ -z "$SHA256" ] || [ "${#SHA256}" -ne 64 ]; then
             echo "Error: Failed to compute valid SHA-256 for release archive"
             exit 1
@@ -46,25 +46,47 @@ jobs:
           ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           path: homebrew-formulae
 
-      - name: Update Formula/yabai-plus.rb and push
+      - name: Write Casks/yabai-plus.rb and push
         run: |
           cd homebrew-formulae
           TAG="${{ steps.vars.outputs.tag }}"
-          SHA256="${{ steps.sha.outputs.sha256 }}"
-          FORMULA="Formula/yabai-plus.rb"
+          mkdir -p Casks
 
-          echo "Updating ${FORMULA}..."
-          sed -i -E "s|url \"https://github.com/[^/]+/yabai-plus/releases/download/[^/]+/yabai-plus-.*\.tar\.gz\"|url \"https://github.com/${{ github.repository }}/releases/download/${TAG}/yabai-plus-${TAG}.tar.gz\"|" "${FORMULA}"
-          sed -i -E "0,/^  sha256 \"[a-f0-9]{64}\"/s|^  sha256 \"[a-f0-9]{64}\"|  sha256 \"${SHA256}\"|" "${FORMULA}"
+          cat > Casks/yabai-plus.rb <<EOF
+          cask "yabai-plus" do
+            version "${TAG#v}"
+            sha256 "${{ steps.sha.outputs.sha256 }}"
+
+            url "https://github.com/${{ github.repository }}/releases/download/v#{version}/yabai-plus-v#{version}.zip"
+            name "yabai+"
+            desc "Tiling window manager"
+            homepage "https://github.com/${{ github.repository }}"
+
+            depends_on arch: :arm64
+
+            app "yabai+.app"
+            binary "#{appdir}/yabai+.app/Contents/MacOS/yabai-plus"
+            manpage "#{appdir}/yabai+.app/Contents/Resources/yabai-plus.1"
+
+            uninstall launchctl: "com.christian-sc26.yabai-plus"
+
+            zap trash: [
+              "~/.config/yabai-plus",
+              "~/Library/Application Support/yabai-plus",
+              "~/Library/LaunchAgents/com.christian-sc26.yabai-plus.plist",
+              "~/Library/Preferences/com.christian-sc26.yabai-plus.plist",
+            ]
+          end
+          EOF
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add "${FORMULA}"
+          git add Casks/yabai-plus.rb
 
           if git diff --staged --quiet; then
-            echo "Formula is already up-to-date with tag ${TAG} and hash ${SHA256}."
+            echo "The cask is already up-to-date with ${TAG}."
           else
-            git commit -m "chore: bump yabai-plus formula to ${TAG}"
+            git commit -m "chore: bump yabai-plus cask to ${TAG}"
             git push origin master
-            echo "Successfully pushed updated formula for ${TAG}!"
+            echo "Successfully pushed the cask for ${TAG}!"
           fi

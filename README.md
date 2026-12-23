@@ -22,8 +22,10 @@ sudo visudo -f /private/etc/sudoers.d/yabai-plus-rfs  # add the row below
 ```
 
 ```
-<user> ALL=(root) NOPASSWD: /usr/local/bin/yabai-plus --load-rfs *
+<user> ALL=(root) NOPASSWD: /opt/homebrew/bin/yabai-plus --load-rfs *
 ```
+
+The path is where the command is on your Mac: `command -v yabai-plus` prints it.
 
 Toggle the focused window, from a key binding for example:
 
@@ -76,11 +78,20 @@ Build it from source. This needs the Xcode command line tools:
 ```sh
 git clone https://github.com/Christian-SC26/yabai-plus.git
 cd yabai-plus
-make install    # optimized build in ./bin/yabai-plus
+make install    # optimized build of ./bin/yabai+.app
 make sign       # signs it with your Developer ID, or ad hoc without one
+ditto "bin/yabai+.app" "/Applications/yabai+.app"
 ```
 
-Copy `bin/yabai-plus` to a directory in your `PATH` and run `yabai-plus --start-service`.
+Open yabai+ in the Applications folder. It asks for [access to your windows](#access-to-your-windows), and from then on it starts at login.
+
+The command `yabai-plus` is part of the application. To use it in the terminal, in key bindings and in scripts, open **Settings… → Advanced** and click **Install** beside *Command for the terminal*, or link it yourself:
+
+```sh
+ln -s "/Applications/yabai+.app/Contents/MacOS/yabai-plus" /opt/homebrew/bin/yabai-plus
+```
+
+To update, replace the application and choose **Restart yabai+** in its menu.
 
 ### Next to yabai
 
@@ -101,16 +112,14 @@ chmod +x ~/.config/yabai-plus/yabairc
 
 Scripts and key bindings that call `yabai -m` need the new name too. Signals pass the same `YABAI_*` variables as before.
 
-### Accessibility access
+### Access to your windows
 
-macOS asks for Accessibility access on first launch. The entry to allow is `~/Library/Application Support/yabai-plus/yabai-plus`:
+macOS has to allow yabai+ to control windows. The window that opens at the first start leads there, and yabai+ goes on by itself as soon as it is allowed:
 
-- **macOS 27.3 and later:** open **System Settings → Privacy & Security → System & App Protection Override** (not *Accessibility*, which is reserved for assistive apps). Add `~/Library/Application Support/yabai-plus/yabai-plus`, click **Override System Protections** (the left button, not *Choose Apps*), confirm each item in the review window, and click **Allow System & App Protection Override** so the entry reads *Control your entire Mac and all apps*. Per-app access and *Input Monitoring* are not enough.
-- **macOS 27.2 and earlier:** grant access in **System Settings → Privacy & Security → Accessibility**.
+- **macOS 27.3 and later:** in **System Settings → Privacy & Security → System & App Protection Override** (not *Accessibility*, which is reserved for assistive apps), click **Override System Protections** for yabai+ (the left button, not *Choose Apps*), confirm each item in the review window, and click **Allow System & App Protection Override** so the entry reads *Control your entire Mac and all apps*. Per-app access and *Input Monitoring* are not enough.
+- **macOS 27.2 and earlier:** turn on yabai+ in **System Settings → Privacy & Security → Accessibility**.
 
-Then run `yabai-plus --restart-service`.
-
-The service runs a copy of yabai-plus at `~/Library/Application Support/yabai-plus/yabai-plus`, and `yabai-plus --start-service` or `--restart-service` refreshes that copy. macOS keeps Accessibility access by path and signature, so access granted once stays after upgrades. Run `yabai-plus --restart-service` after every upgrade so the service picks up the new version.
+macOS keeps the access for later versions with the same signature. A build that is only signed ad hoc has to be allowed again after each update.
 
 ### Scripting addition (optional)
 
@@ -126,7 +135,7 @@ To load it without a password prompt and after every Dock restart, follow [Confi
 
 <img src="assets/settings.png" width="640" alt="The settings window of yabai+">
 
-The icon in the menu bar changes the layout of the current space, the gaps and the animations. **Settings…** opens a window with everything that `yabai-plus -m config` can change, and so does `yabai-plus --settings`, for example from a key binding. It is part of yabai-plus itself: there is no second app to install or to give access to.
+The icon in the menu bar changes the layout of the current space, the gaps and the animations. **Settings…** opens a window with everything that `yabai-plus -m config` can change, and so does `yabai-plus --settings`, for example from a key binding. It is part of yabai+ itself: there is no second app to install or to give access to.
 
 Your `yabairc` is only read. What you change in the window goes to `~/.config/yabai-plus/settings`, which is applied after `yabairc`, and the arrow beside a setting takes it back to what `yabairc` says. To hide the icon, drag it out of the menu bar while holding ⌘, or use the switch under **Advanced**. The settings still open with `yabai-plus --settings`.
 

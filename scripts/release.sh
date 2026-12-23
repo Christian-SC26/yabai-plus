@@ -7,21 +7,20 @@ cd "$ROOT_DIR"
 echo "==> 0. Checking that OSAX_VERSION changed with the scripting addition..."
 ./scripts/check-osax-version.sh
 
-echo "==> 1. Building, signing and archiving the release binary (make archive)..."
+echo "==> 1. Building and signing the application (make archive)..."
 make archive
 
-VERSION=$(./bin/yabai-plus --version)
-echo "==> Version: $VERSION"
+APP="bin/yabai+.app"
+VERSION="$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")"
+ARCHIVE="bin/yabai-plus-v${VERSION}.zip"
 
-ARCHIVE="bin/${VERSION}.tar.gz"
-if [[ -f "$ARCHIVE" ]]; then
-    SHA=$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')
-    echo "$SHA  $(basename "$ARCHIVE")" > "${ARCHIVE}.sha256"
-    echo "==> Archive created: $ARCHIVE"
-    echo "==> SHA-256: $SHA"
-fi
+echo "==> 2. Waiting for Apple to notarize ${VERSION}..."
+xcrun notarytool submit "$ARCHIVE" --keychain-profile "yabai-profile" --wait
+xcrun stapler staple "$APP"
 
-echo "==> 2. Checking Apple Notary Service status..."
-xcrun notarytool history --keychain-profile "yabai-profile" 2>/dev/null || true
+echo "==> 3. Packing it again, with the ticket in it..."
+rm "$ARCHIVE"
+ditto -c -k --keepParent "$APP" "$ARCHIVE"
+(cd bin && shasum -a 256 "$(basename "$ARCHIVE")" | tee "$(basename "$ARCHIVE").sha256")
 
-echo "==> Done! Ready for release distribution."
+echo "==> Done: $ARCHIVE"

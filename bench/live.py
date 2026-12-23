@@ -144,7 +144,7 @@ def query(*args):
 
 
 def daemon_pid():
-    out = subprocess.run(["pgrep", "-x", "yabai-plus"], capture_output=True, text=True).stdout.split()
+    out = subprocess.run(["pgrep", "-x", r"yabai\+"], capture_output=True, text=True).stdout.split()
     if not out:
         sys.exit("live: yabai-plus is not running")
     return int(out[0])

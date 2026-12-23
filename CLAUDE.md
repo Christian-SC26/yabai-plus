@@ -13,26 +13,27 @@ Decided:
 - Commands and config format stay those of yabai.
 - All animations are one system: one animator thread in the Dock (`src/osax/animator.m`), one spring (`src/osax/spring.h`),
   real windows wherever possible, no Screen Recording access.
-- One application, one process: the menu bar icon and the settings window (`app/`, Swift) are linked into the `yabai-plus` binary
-  and run on its main thread. No second app, no helper.
+- One application, one process: `yabai+.app`. The menu bar icon and the settings window (`app/`, Swift) are linked into its
+  binary `yabai+` and run on the main thread. Beside it is `yabai-plus` (`src/client.c`), the command: it sends messages, and
+  hands everything else to `yabai+`. It must not link any framework, or each key binding waits for it.
 - The app never writes to `yabairc`. Its changes go to `settings` beside it, which is applied after it.
 - The fork stays for bug fixes. A bug that exists in both is fixed in both.
 
 Next, proposed but not started or confirmed:
-- A real `yabai+.app` with the same binary in it: a first start that explains the permissions, and start at login. The bundle
-  needs a new permission that only the user can give, so switch together with them.
 - Rules for applications as a table in the settings window.
-- First release: `scripts/install.sh` (version and hash are still those of the fork), `scripts/release.sh`, the Homebrew
-  workflow, and a version number (`src/yabai.c` still says 7.13.0).
+- First release 8.0.0: the version number (`src/yabai.c` still says 7.13.0) and a first run of `scripts/release.sh`, which has
+  not been tried since it notarizes the application. The workflow writes `Casks/yabai-plus.rb` in the Homebrew tap, also untried.
+- An icon of its own: it still has the one of yabai.
 
 Tags, releases and pull requests only when the user asks for them.
 
 ## State (2026-12-23)
 
 Done: cleanup, renaming, slides of `scroll` and `accordion`, space slide and fade, `window_animation_duration`, windows
-that change their size in `scroll` and `accordion` (all animated in the Dock), remembered places of windows, and columns of
-`scroll` that are an accordion (`window --toggle column-accordion`), the menu and the settings window. Fixes of the fork are merged up to its v7.14.0. The
-whole code was searched for bugs and dead code. `CHANGELOG.md`, Unreleased, has the details.
+that change their size in `scroll` and `accordion` (all animated in the Dock), remembered places of windows, and columns
+of `scroll` that are an accordion (`window --toggle column-accordion`), the menu and the settings window, and `yabai+.app`
+with a window for the first start. Fixes of the fork are merged up to its v7.14.0. The whole code was searched for bugs
+and dead code. `CHANGELOG.md`, Unreleased, has the details.
 
 Known gaps:
 - Beside a second display, windows of `scroll` and `accordion` still change their size without the animation
@@ -52,10 +53,13 @@ Known gaps:
   with Xcode. It never waits for the daemon on the main thread, which the daemon can be waiting for.
 - Any change in `src/osax` needs a higher `OSAX_VERSION` in `src/osax/common.h` (CI checks it), and the version in the
   changelog entry changes with it.
-- Install: `make install && make sign`, copy `bin/yabai-plus` to `/opt/homebrew/bin/` under another name and rename it (macOS
-  kills a signed binary that was overwritten in place, code 137), `sudo -n yabai-plus --load-sa`,
-  then `yabai-plus --restart-service`. After a change of `OSAX_VERSION`, run `--load-sa` a second time once the Dock is back:
-  the first one only installs it. This restarts the Dock.
+- Install: `make install && make sign`, `ditto "bin/yabai+.app" "/Applications/yabai+.app.new"`, move the old one away and the
+  new one in its place (macOS kills a signed binary that was overwritten in place, code 137), then
+  `yabai-plus --restart-service`. `/opt/homebrew/bin/yabai-plus` is a link into the application, and the rule in sudoers has
+  its path. After a change of `OSAX_VERSION`, `sudo -n yabai-plus --load-sa` before the restart, and a second time once the
+  Dock is back: the first one only installs it. This restarts the Dock.
+- The permission belongs to the bundle and its signature. To try the first start, build a copy with another name and identifier
+  in `src/names.h` and `assets/Info.plist`: it has its own service, sockets and permission.
 - Only one of yabai and yabai+ may run at a time.
 - Fixes from the fork: `git fetch --no-tags /Users/main/yabai master && git merge --no-ff FETCH_HEAD`. To the fork: fetch
   this repo there and cherry-pick. The fork moves windows from the daemon, so code for slides has to be adapted.
