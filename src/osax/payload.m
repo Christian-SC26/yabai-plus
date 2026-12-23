@@ -3,20 +3,15 @@
 #include <mach-o/dyld.h>
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
-#include <mach/vm_map.h>
-#include <mach/vm_page_size.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
 
 #include <CoreGraphics/CoreGraphics.h>
 #include <QuartzCore/QuartzCore.h>
-#include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/socket.h>
-#include <arpa/inet.h>
 #include <sys/un.h>
 #include <unistd.h>
-#include <netdb.h>
 #include <dlfcn.h>
 
 #include <pthread.h>
@@ -120,51 +115,11 @@ static id dp_desktop_picture_manager;
 static uint64_t add_space_fp;
 static uint64_t remove_space_fp;
 static uint64_t move_space_fp;
-static uint64_t set_front_window_fp;
 static uint64_t animation_time_addr;
 static bool sls_space_move;
 
 static pthread_t daemon_thread;
 static int daemon_sockfd;
-
-static void dump_class_info(Class c)
-{
-    const char *name = class_getName(c);
-    unsigned int count = 0;
-
-    Ivar *ivar_list = class_copyIvarList(c, &count);
-    for (int i = 0; i < count; i++) {
-        Ivar ivar = ivar_list[i];
-        const char *ivar_name = ivar_getName(ivar);
-        NSLog(@"%s ivar: %s", name, ivar_name);
-    }
-    if (ivar_list) free(ivar_list);
-
-    objc_property_t *property_list = class_copyPropertyList(c, &count);
-    for (int i = 0; i < count; i++) {
-        objc_property_t property = property_list[i];
-        const char *prop_name = property_getName(property);
-        NSLog(@"%s property: %s", name, prop_name);
-    }
-    if (property_list) free(property_list);
-
-    Method *method_list = class_copyMethodList(c, &count);
-    for (int i = 0; i < count; i++) {
-        Method method = method_list[i];
-        const char *method_name = sel_getName(method_getName(method));
-        NSLog(@"%s method: %s", name, method_name);
-    }
-    if (method_list) free(method_list);
-}
-
-static Class dump_class_info_by_name(const char *name)
-{
-    Class c = objc_getClass(name);
-    if (c != nil) {
-        dump_class_info(c);
-    }
-    return c;
-}
 
 static uint64_t image_base_address(void)
 {
@@ -320,15 +275,6 @@ static void init_instances()
     } else {
         NSLog(@"[yabai-plus-sa] (0x%llx) moveSpace found at address 0x%llX (0x%llx)", baseaddr, move_space_addr, move_space_addr - baseaddr);
         move_space_fp = (uint64_t) ptrauth_sign_unauthenticated((void *) move_space_addr, ptrauth_key_asia, 0);
-    }
-
-    uint64_t set_front_window_addr = is_macos_27_2 ? 0 : hex_find_seq(baseaddr + set_front_window_start, set_front_window_pattern);
-    if (set_front_window_addr == 0x0) {
-        NSLog(@"[yabai-plus-sa] failed to get pointer to setFrontWindow function..");
-        set_front_window_fp = 0;
-    } else {
-        NSLog(@"[yabai-plus-sa] (0x%llx) setFrontWindow found at address 0x%llX (0x%llx)", baseaddr, set_front_window_addr, set_front_window_addr - baseaddr);
-        set_front_window_fp = (uint64_t) ptrauth_sign_unauthenticated((void *) set_front_window_addr, ptrauth_key_asia, 0);
     }
 
     //
@@ -617,11 +563,7 @@ static void do_space_create(char *message, char *end)
     dispatch_sync(dispatch_get_main_queue(), ^{
         id display_space = display_space_for_display_uuid(display_uuid);
         if (display_space != nil) {
-            Class space_class = objc_getClass("ManagedSpace");
-            if (space_class == nil) {
-                space_class = objc_getClass("Dock.ManagedSpace");
-            }
-            id new_space = [[space_class alloc] init];
+            id new_space = [[objc_getClass("ManagedSpace") alloc] init];
             asm__call_add_space(new_space, display_space, add_space_fp);
         }
         CFRelease(display_uuid);
@@ -633,14 +575,14 @@ static void do_space_create(char *message, char *end)
 static void do_space_focus(char *message, char *end)
 {
     if (dock_spaces == nil) return;
-    if (!has_bytes(sizeof(uint64_t))) return;
+    if (!has_bytes(sizeof(uint64_t) + sizeof(float) + sizeof(int))) return;
 
     uint64_t dest_space_id;
+    float duration;
+    int type;
     unpack(dest_space_id);
-    float duration = 0.0f;
-    if (has_bytes(sizeof(float))) unpack(duration);
-    int type = SPACE_ANIMATION_SLIDE;
-    if (has_bytes(sizeof(int))) unpack(type);
+    unpack(duration);
+    unpack(type);
 
     if (dest_space_id) {
         CFStringRef dest_display = SLSCopyManagedDisplayForSpace(SLSMainConnectionID(), dest_space_id);
@@ -937,23 +879,6 @@ static void do_window_sticky(char *message, char *end)
     }
 }
 
-typedef void (*focus_window_call)(ProcessSerialNumber psn, uint32_t wid);
-static void do_window_focus(char *message, char *end)
-{
-    if (set_front_window_fp == 0) return;
-    if (!has_bytes(sizeof(uint32_t))) return;
-
-    int window_connection;
-    ProcessSerialNumber window_psn;
-
-    uint32_t wid;
-    unpack(wid);
-
-    SLSGetWindowOwner(SLSMainConnectionID(), wid, &window_connection);
-    SLSGetConnectionPSN(SLSMainConnectionID(), &window_psn);
-
-    ((focus_window_call) set_front_window_fp)(window_psn, wid);
-}
 
 static void do_window_shadow(char *message, char *end)
 {
@@ -1067,7 +992,6 @@ static void do_handshake(int sockfd)
     if (add_space_fp)                      attrib |= OSAX_ATTRIB_ADD_SPACE;
     if (remove_space_fp)                   attrib |= OSAX_ATTRIB_REM_SPACE;
     if ((move_space_fp && dp_desktop_picture_manager != nil) || sls_space_move) attrib |= OSAX_ATTRIB_MOV_SPACE;
-    if (set_front_window_fp)               attrib |= OSAX_ATTRIB_SET_WINDOW;
     if (animation_time_addr)               attrib |= OSAX_ATTRIB_ANIM_TIME;
 
     char bytes[BUFSIZ] = {};
@@ -1122,9 +1046,6 @@ static void handle_message(int sockfd, char *message, int length)
     } break;
     case SA_OPCODE_WINDOW_SHADOW: {
         do_window_shadow(message, end);
-    } break;
-    case SA_OPCODE_WINDOW_FOCUS: {
-        do_window_focus(message, end);
     } break;
     case SA_OPCODE_WINDOW_SCALE: {
         do_window_scale(message, end);

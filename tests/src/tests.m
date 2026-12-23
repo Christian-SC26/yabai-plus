@@ -1352,7 +1352,7 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(dispatchesSpaceMoveToDisplayCommandSafely)                      \
     ANGRY_ENTRY(dispatchesWindowMoveCommandSafely)                              \
     ANGRY_ENTRY(dispatchesWindowOpacityCommandsForInstantAndFade)               \
-    ANGRY_ENTRY(dispatchesWindowStickyAndFocusAndScaleCommandsSafely)           \
+    ANGRY_ENTRY(dispatchesWindowStickyAndScaleCommandsSafely)           \
     ANGRY_ENTRY(dispatchesWindowOrderInCommandSafely)                           \
     ANGRY_ENTRY(updatesApplicationOpenMenusCounterAndAdjustsFfm)                \
     ANGRY_ENTRY(processesWindowDidReceiveFocusUpdatingWindowManagerState)       \

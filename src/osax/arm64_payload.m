@@ -35,6 +35,3 @@ static const char *dppm_pattern = "?? ?? 00 ?? 08 ?? ?? 91 00 01 40 F9 ?? 03 ?? 
 
 static const uint64_t move_space_start = 0x170000;
 static const char *move_space_pattern = "7F 23 03 D5 E3 03 1E AA ?? ?? ?? 97 FE 03 03 AA FD 7B 05 A9 FD 43 01 91 ?? ?? ?? D1 F3 03 14 AA F8 03 02 AA F5 03 01 AA F7 03 00 AA";
-
-static const uint64_t set_front_window_start = 0x10000;
-static const char *set_front_window_pattern = "7F 23 03 D5 FF ?? ?? D1 F6 57 ?? A9 F4 4F ?? A9 FD 7B ?? A9 FD ?? ?? 91 F6 03 01 AA F5 03 00 AA";

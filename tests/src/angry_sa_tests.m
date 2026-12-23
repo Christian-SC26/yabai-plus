@@ -219,18 +219,16 @@ ANGRY_TEST(dispatchesWindowOpacityCommandsForInstantAndFade)
                      !fade_ok);
 }
 
-ANGRY_TEST(dispatchesWindowStickyAndFocusAndScaleCommandsSafely)
+ANGRY_TEST(dispatchesWindowStickyAndScaleCommandsSafely)
 {
     char old_sock[MAXLEN];
     memcpy(old_sock, g_sa_socket_file, sizeof(old_sock));
     snprintf(g_sa_socket_file, sizeof(g_sa_socket_file), "%s", "/tmp/nonexistent_sa.socket");
     bool sticky_ok = scripting_addition_set_sticky(1234, true);
-    bool focus_ok = scripting_addition_focus_window(1234);
     bool scale_ok = scripting_addition_scale_window(1234, 10.0f, 10.0f, 800.0f, 600.0f);
     memcpy(g_sa_socket_file, old_sock, sizeof(old_sock));
-    ANGRY_ASSERT_ALL("expected sticky, focus, and scale commands to dispatch",
+    ANGRY_ASSERT_ALL("expected sticky and scale commands to dispatch",
                      !sticky_ok,
-                     !focus_ok,
                      !scale_ok);
 }
 
