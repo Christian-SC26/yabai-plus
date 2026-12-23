@@ -1282,6 +1282,7 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(treatsProcessWithoutApplicationAsUnobservable)                  \
     ANGRY_ENTRY(evaluatesApplicationFinishedLaunchingState)                     \
     ANGRY_ENTRY(looksAtApplicationAsItIsNow)                     \
+    ANGRY_ENTRY(ignoresNotificationThatIsNotTrueAnyMore)                     \
     ANGRY_ENTRY(reportsNoNotchForUnknownDisplay)                                \
     ANGRY_ENTRY(processesActivationPolicyChangeObservation)                     \
     ANGRY_ENTRY(processesFinishedLaunchingChangeObservation)                    \

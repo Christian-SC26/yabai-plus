@@ -47,7 +47,8 @@ ANGRY_TEST(reportsNoNotchForUnknownDisplay)
 
 ANGRY_TEST(processesActivationPolicyChangeObservation)
 {
-    struct process proc = { .pid = 101, .policy = NSApplicationActivationPolicyProhibited, .terminated = false, .name = "test_proc" };
+    NSRunningApplication *finder = [[NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.finder"] firstObject];
+    struct process proc = { .pid = finder.processIdentifier, .ns_application = finder, .policy = NSApplicationActivationPolicyProhibited, .terminated = false, .name = "test_proc" };
     NSDictionary *change = @{ NSKeyValueChangeNewKey: @(NSApplicationActivationPolicyRegular) };
     [(workspace_context *)g_workspace_context observeValueForKeyPath:@"activationPolicy" ofObject:[NSRunningApplication currentApplication] change:change context:&proc];
     struct process term_proc = { .pid = 102, .policy = NSApplicationActivationPolicyProhibited, .terminated = true, .name = "term_proc" };
@@ -131,4 +132,15 @@ ANGRY_TEST(looksAtApplicationAsItIsNow)
     ANGRY_ASSERT_ALL("expected the state of the process and not the one of the object that is observed",
                      !finished,
                      workspace_application_is_finished_launching(&proc));
+}
+
+ANGRY_TEST(ignoresNotificationThatIsNotTrueAnyMore)
+{
+    struct process proc = { .pid = 99994, .name = "gone_app", .ns_application = [NSRunningApplication currentApplication] };
+    struct event *last = g_event_loop.tail;
+    workspace_application_observe_activation_policy(g_workspace_context, &proc);
+    workspace_application_observe_finished_launching(g_workspace_context, &proc);
+    bool is_quiet = g_event_loop.tail == last;
+    workspace_application_unobserve(g_workspace_context, &proc);
+    ANGRY_ASSERT(is_quiet, "expected no event for a change that the process itself does not confirm, as it would subscribe again without end");
 }

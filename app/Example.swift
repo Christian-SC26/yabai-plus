@@ -40,6 +40,9 @@ final class Example: NSObject, NSApplicationDelegate {
                 await space.remove()
                 sender.reply(toApplicationShouldTerminate: true)
             }
+
+            // NOTE: whatever happens to the window manager in the meantime, an example without windows may not stay.
+            DispatchQueue.global().asyncAfter(deadline: .now() + 6) { exit(EXIT_SUCCESS) }
         }
         return .terminateLater
     }

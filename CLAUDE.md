@@ -65,7 +65,8 @@ Known gaps:
 ## Things that cost time
 
 - yabai+ leaves its own windows alone. The example (`app/Example.swift`) is therefore a second instance, `yabai+ --example`.
-- `NSRunningApplication` can keep the values from the launch for good, without a notification (2 of 12 starts). Ask a new one.
+- `NSRunningApplication` can keep the values from the launch for good, without a notification (2 of 12 starts). Ask a new one,
+  and only act on a notification that it confirms: subscribing again notifies at once, which made an endless loop.
 - Mission Control belongs to the program WindowManager since macOS 27, not to the Dock. Its buttons can add and remove spaces
   with System Integrity Protection turned on (`app/MissionControl.swift`).
 - macOS has the arrow keys with ⌃, ⌃⇧ and ⌃⌥⇧ for itself, and never passes them on to a hot key (`HotKeys.ofSystem`). A key

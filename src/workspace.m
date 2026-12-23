@@ -88,6 +88,9 @@ void workspace_application_unobserve(void *ws_context, struct process *process)
 // NOTE: the object that is observed can keep the values from the start of the launch for good, without a notification about
 // the change. A new one has what is true now.
 //
+// A notification therefore only counts if the new one agrees. The event would subscribe again otherwise, which notifies at
+// once, and so on without end.
+//
 
 bool workspace_application_is_observable(struct process *process)
 {
@@ -268,8 +271,7 @@ extern struct event_loop g_event_loop;
         struct process *process = context;
         if (process->terminated) return;
 
-        id result = [change objectForKey:NSKeyValueChangeNewKey];
-        if ([result intValue] != process->policy) {
+        if (workspace_application_is_observable(process)) {
             //
             // :WorstApiEverMade
             //
@@ -283,7 +285,6 @@ extern struct event_loop g_event_loop;
                 [object removeObserver:self forKeyPath:@"activationPolicy" context:process];
             } @catch (NSException * __unused exception) {}
 
-            process->policy = [result intValue];
             debug("%s: activation policy changed for %s (%d)\n", __FUNCTION__, process->name, process->pid);
             event_loop_post(&g_event_loop, APPLICATION_LAUNCHED, process, 0);
         }
@@ -293,8 +294,7 @@ extern struct event_loop g_event_loop;
         struct process *process = context;
         if (process->terminated) return;
 
-        id result = [change objectForKey:NSKeyValueChangeNewKey];
-        if ([result intValue] == 1) {
+        if (workspace_application_is_finished_launching(process)) {
             //
             // :WorstApiEverMade
             //
