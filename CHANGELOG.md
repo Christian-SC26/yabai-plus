@@ -21,5 +21,6 @@ The first release will be 1.0. It continues the idea of [yabai](https://github.c
 - **Spaces** can be focused with System Integrity Protection turned on
 
 ### Fixed
+- **`--load-rfs`** only takes a process that belongs to the user in every respect, and checks that again once it has hold of it. One that runs as root and only acts as the user for a while was accepted before
 - **Commands of root**: `--load-sa` and `--uninstall-sa` ran `chmod`, `codesign` and `rm` from the `PATH` of the user, so a program with one of these names could become root. They now use the ones of macOS
 - **Applications that were never noticed**: windows of an application that shows up in the Dock only while it runs already were missed at times, as macOS did not tell that it was done launching. yabai+ now asks a few times

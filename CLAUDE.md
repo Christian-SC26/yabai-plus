@@ -51,8 +51,7 @@ Known gaps:
 - A new setting in `src/message.c` needs an entry in `app/SettingsSection+Groups.swift`, with its texts in English and Russian.
 - The Swift part has to build with the command line tools alone: no `@State`, `@Entry` or `#Preview`, whose macros only come
   with Xcode. It never waits for the daemon on the main thread, which the daemon can be waiting for.
-- Any change in `src/osax` needs a higher `OSAX_VERSION` in `src/osax/common.h` (CI checks it). That is why a comment in
-  `names.h` still has its old wording: change it along with the next one.
+- Any change in `src/osax` needs a higher `OSAX_VERSION` in `src/osax/common.h` (CI checks it).
 - Install: `make install && make sign`, `ditto "bin/yabai+.app" "/Applications/yabai+.app.new"`, move the old one away and the
   new one in its place (macOS kills a signed binary that was overwritten in place, code 137), then
   `yabai-plus --restart-service`. `/opt/homebrew/bin/yabai-plus` is a link into the application, and the rule in sudoers has

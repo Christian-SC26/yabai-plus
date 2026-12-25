@@ -1346,6 +1346,9 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(writesAndRemovesTemporaryOsaxFile)                              \
     ANGRY_ENTRY(signsOsaxBinariesWithoutLookingInThePath)                       \
     ANGRY_ENTRY(makesOsaxBinaryExecutable)                                      \
+    ANGRY_ENTRY(parsesStrictPositivePidsForRealFullscreen)                      \
+    ANGRY_ENTRY(parsesStrictUnsignedUidsForSudoValidation)                      \
+    ANGRY_ENTRY(requiresAllThreeProcessUidsToMatchSudoUser)                     \
     ANGRY_ENTRY(restartsDockApplicationSafelyWithSwizzledTerminate)             \
     ANGRY_ENTRY(configuresSocketPathWhenRunningUnderSudo)                       \
     ANGRY_ENTRY(removesOsaxInstallationReturningStatusCode)                     \

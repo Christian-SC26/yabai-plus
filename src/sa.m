@@ -376,6 +376,27 @@ static bool mach_loader_inject_payload(void)
     return scripting_addition_spawn_and_wait(argv, true) == 0;
 }
 
+static bool scripting_addition_parse_uid(const char *str, uid_t *out_uid)
+{
+    if (!str || !*str) return false;
+    for (const char *p = str; *p; ++p) {
+        if (*p < '0' || *p > '9') return false;
+    }
+
+    errno = 0;
+    char *end = NULL;
+    unsigned long value = strtoul(str, &end, 10);
+    if (errno == ERANGE || !end || *end != '\0' || value > UINT_MAX) return false;
+
+    *out_uid = (uid_t) value;
+    return true;
+}
+
+static bool scripting_addition_proc_owned_by_uid(const struct proc_bsdshortinfo *info, uid_t uid)
+{
+    return info && info->pbsi_uid == uid && info->pbsi_ruid == uid && info->pbsi_svuid == uid;
+}
+
 //
 // NOTE: loads the real fullscreen payload into an app, run as `sudo yabai-plus --load-rfs <pid>` by the
 // daemon. Only into a process of the user that ran sudo, and only from the installed osax.
@@ -397,17 +418,20 @@ int scripting_addition_load_rfs(pid_t pid)
         return 1;
     }
 
+    uid_t sudo_uid = 0;
     struct proc_bsdshortinfo info;
-    char *sudo_uid = getenv("SUDO_UID");
-    if (pid <= 1 || proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, sizeof(info)) != sizeof(info) ||
-        !sudo_uid || info.pbsi_uid != (uid_t) strtoul(sudo_uid, NULL, 10)) {
+    if (pid <= 1 ||
+        !scripting_addition_parse_uid(getenv("SUDO_UID"), &sudo_uid) ||
+        proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, sizeof(info)) != sizeof(info) ||
+        !scripting_addition_proc_owned_by_uid(&info, sudo_uid)) {
         warn("yabai-plus: real-fullscreen can only be loaded into a process of the user that ran sudo!\n");
         return 1;
     }
 
-    char pid_str[32];
+    char pid_str[32], uid_str[32];
     snprintf(pid_str, sizeof(pid_str), "%d", pid);
-    char *const argv[] = { osax_bin_loader, pid_str, osax_bin_rfs, NULL };
+    snprintf(uid_str, sizeof(uid_str), "%u", sudo_uid);
+    char *const argv[] = { osax_bin_loader, pid_str, osax_bin_rfs, uid_str, NULL };
 
     if (scripting_addition_spawn_and_wait(argv, true) != 0) {
         warn("yabai-plus: could not load real-fullscreen into pid %d!\n", pid);
