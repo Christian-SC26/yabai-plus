@@ -489,3 +489,71 @@ ANGRY_TEST(escapesLabelsInJson) {
                      strstr(buf, "\"label\":\"a\\\"b\"") != NULL,
                      strstr(buf, "\"scratchpad\":\"c\\\\d\"") != NULL);
 }
+
+ANGRY_TEST(configuresFocusFollowsMouseDelayWithFloatAndInt) {
+    float saved_delay = g_window_manager.ffm_delay;
+    g_window_manager.ffm_delay = 0.0f;
+    g_mouse_state.ffm_pending_window_id = 94200;
+
+    char q0[64] = {0}, q1[64] = {0}, q2[64] = {0}, q3[64] = {0}, err1[256] = {0}, err2[256] = {0}, sink[128] = {0};
+    char query[]    = "config\0focus_follows_mouse_delay\0\0";
+    char set_flt[]  = "config\0focus_follows_mouse_delay\0" "0.15\0\0";
+    char set_int[]  = "config\0focus_follows_mouse_delay\0" "1\0\0";
+    char set_zero[] = "config\0focus_follows_mouse_delay\0" "0\0\0";
+    char set_neg[]  = "config\0focus_follows_mouse_delay\0-0.1\0\0";
+    char set_bad[]  = "config\0focus_follows_mouse_delay\0abc\0\0";
+
+    FILE *f;
+    f = fmemopen(q0, sizeof(q0), "w"); handle_message(f, query); fclose(f);
+    f = fmemopen(sink, sizeof(sink), "w"); handle_message(f, set_flt); fclose(f);
+    uint32_t pending_after_set = g_mouse_state.ffm_pending_window_id;
+    f = fmemopen(q1, sizeof(q1), "w"); handle_message(f, query); fclose(f);
+    f = fmemopen(sink, sizeof(sink), "w"); handle_message(f, set_int); fclose(f);
+    f = fmemopen(q2, sizeof(q2), "w"); handle_message(f, query); fclose(f);
+    f = fmemopen(sink, sizeof(sink), "w"); handle_message(f, set_zero); fclose(f);
+    f = fmemopen(q3, sizeof(q3), "w"); handle_message(f, query); fclose(f);
+    f = fmemopen(err1, sizeof(err1), "w"); handle_message(f, set_neg); fclose(f);
+    f = fmemopen(err2, sizeof(err2), "w"); handle_message(f, set_bad); fclose(f);
+
+    g_window_manager.ffm_delay = saved_delay;
+
+    ANGRY_ASSERT_ALL("expected focus_follows_mouse_delay to accept non-negative floats and ints, cancel pending hover, and reject invalid values",
+                     strncmp(q0, "0.000000", 8) == 0,
+                     pending_after_set == 0,
+                     strncmp(q1, "0.150000", 8) == 0,
+                     strncmp(q2, "1.000000", 8) == 0,
+                     strncmp(q3, "0.000000", 8) == 0,
+                     strstr(err1, "unknown value") != NULL,
+                     strstr(err2, "unknown value") != NULL);
+}
+
+ANGRY_TEST(configuresScrollEdgeSwitchOnAndOff) {
+    bool saved = g_window_manager.scroll_edge_switch;
+    window_manager_set_scroll_edge_switch(&g_window_manager, false);
+
+    char q0[64] = {0}, q1[64] = {0}, q2[64] = {0}, err[256] = {0}, sink[128] = {0};
+    char query[]   = "config\0scroll_edge_switch\0\0";
+    char set_on[]  = "config\0scroll_edge_switch\0on\0\0";
+    char set_off[] = "config\0scroll_edge_switch\0off\0\0";
+    char set_bad[] = "config\0scroll_edge_switch\0maybe\0\0";
+
+    FILE *f;
+    f = fmemopen(q0, sizeof(q0), "w"); handle_message(f, query); fclose(f);
+    f = fmemopen(sink, sizeof(sink), "w"); handle_message(f, set_on); fclose(f);
+    bool enabled_on = g_mouse_state.edge_switch_enabled;
+    f = fmemopen(q1, sizeof(q1), "w"); handle_message(f, query); fclose(f);
+    f = fmemopen(sink, sizeof(sink), "w"); handle_message(f, set_off); fclose(f);
+    bool enabled_off = g_mouse_state.edge_switch_enabled;
+    f = fmemopen(q2, sizeof(q2), "w"); handle_message(f, query); fclose(f);
+    f = fmemopen(err, sizeof(err), "w"); handle_message(f, set_bad); fclose(f);
+
+    window_manager_set_scroll_edge_switch(&g_window_manager, saved);
+
+    ANGRY_ASSERT_ALL("expected scroll_edge_switch to toggle on/off and reject unknown values",
+                     strcmp(q0, "off\n") == 0,
+                     enabled_on == true,
+                     strcmp(q1, "on\n") == 0,
+                     enabled_off == false,
+                     strcmp(q2, "off\n") == 0,
+                     strstr(err, "unknown value") != NULL);
+}
