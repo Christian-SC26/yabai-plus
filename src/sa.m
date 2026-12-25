@@ -121,24 +121,44 @@ static bool scripting_addition_write_file(char *buffer, unsigned int size, char 
     return result;
 }
 
+//
+// NOTE: this runs as root, but with the PATH of the user that ran sudo. Programs are therefore named by their full path, are
+// not started through a shell, and get an empty environment.
+//
+static int scripting_addition_spawn_and_wait(char *const argv[], bool show_errors)
+{
+    pid_t child = 0;
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY | O_APPEND, 0);
+    if (!show_errors) posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY | O_APPEND, 0);
+
+    char *const envp[] = { NULL };
+    int spawn_err = posix_spawn(&child, argv[0], &actions, NULL, argv, envp);
+    posix_spawn_file_actions_destroy(&actions);
+    if (spawn_err != 0) return 1;
+
+    int status = 0;
+    while (waitpid(child, &status, 0) == -1) {
+        if (errno != EINTR) return 1;
+    }
+
+    return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : 1;
+}
+
+static void scripting_addition_prepare_binary(char *file, bool is_executable)
+{
+    if (is_executable && chmod(file, 0755) != 0) warn("yabai-plus: could not make '%s' executable!\n", file);
+
+    char *const argv[] = { "/usr/bin/codesign", "-f", "-s", "-", file, NULL };
+    if (scripting_addition_spawn_and_wait(argv, false) != 0) warn("yabai-plus: could not sign '%s'!\n", file);
+}
+
 static void scripting_addition_prepare_binaries(void)
 {
-    char cmd[MAXLEN];
-
-    snprintf(cmd, sizeof(cmd), "%s %s", "chmod +x", osax_bin_loader);
-    system(cmd);
-
-    snprintf(cmd, sizeof(cmd), "%s %s %s", "codesign -f -s -", osax_bin_loader, "2>/dev/null");
-    system(cmd);
-
-    snprintf(cmd, sizeof(cmd), "%s %s", "chmod +x", osax_bin_payload);
-    system(cmd);
-
-    snprintf(cmd, sizeof(cmd), "%s %s %s", "codesign -f -s -", osax_bin_payload, "2>/dev/null");
-    system(cmd);
-
-    snprintf(cmd, sizeof(cmd), "%s %s %s", "codesign -f -s -", osax_bin_rfs, "2>/dev/null");
-    system(cmd);
+    scripting_addition_prepare_binary(osax_bin_loader, true);
+    scripting_addition_prepare_binary(osax_bin_payload, true);
+    scripting_addition_prepare_binary(osax_bin_rfs, false);
 }
 
 static void scripting_addition_restart_dock(void)
@@ -197,11 +217,8 @@ static int scripting_addition_check(void)
 
 static bool scripting_addition_remove(void)
 {
-    char cmd[MAXLEN];
-    snprintf(cmd, sizeof(cmd), "%s %s %s", "rm -rf", osax_base_dir, "2>/dev/null");
-
-    int code = system(cmd);
-    return code == 0;
+    char *const argv[] = { "/bin/rm", "-rf", osax_base_dir, NULL };
+    return scripting_addition_spawn_and_wait(argv, false) == 0;
 }
 
 static int scripting_addition_install(void)
@@ -355,19 +372,8 @@ static bool scripting_addition_is_arm64e_enabled(void)
 
 static bool mach_loader_inject_payload(void)
 {
-    FILE *handle = popen(YABAI_OSAX_PATH "/Contents/MacOS/loader", "r");
-    if (!handle) return false;
-
-    int result = pclose(handle);
-    if (WIFEXITED(result)) {
-        return WEXITSTATUS(result) == 0;
-    } else if (WIFSIGNALED(result)) {
-        return false;
-    } else if (WIFSTOPPED(result)) {
-        return false;
-    }
-
-    return false;
+    char *const argv[] = { osax_bin_loader, NULL };
+    return scripting_addition_spawn_and_wait(argv, true) == 0;
 }
 
 //
@@ -399,14 +405,11 @@ int scripting_addition_load_rfs(pid_t pid)
         return 1;
     }
 
-    char cmd[MAXLEN];
-    snprintf(cmd, sizeof(cmd), "'%s' %d '%s'", osax_bin_loader, pid, osax_bin_rfs);
+    char pid_str[32];
+    snprintf(pid_str, sizeof(pid_str), "%d", pid);
+    char *const argv[] = { osax_bin_loader, pid_str, osax_bin_rfs, NULL };
 
-    FILE *handle = popen(cmd, "r");
-    if (!handle) return 1;
-
-    int result = pclose(handle);
-    if (!WIFEXITED(result) || WEXITSTATUS(result) != 0) {
+    if (scripting_addition_spawn_and_wait(argv, true) != 0) {
         warn("yabai-plus: could not load real-fullscreen into pid %d!\n", pid);
         return 1;
     }
