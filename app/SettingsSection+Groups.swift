@@ -131,6 +131,10 @@ extension SettingsSection {
                   title: localized("Reverse the order", "Обратный порядок"),
                   help: localized("New columns are added on the left.", "Новые колонки добавляются слева."),
                   control: .toggle),
+            .init(key: "scroll_edge_switch",
+                  title: localized("Switch columns at screen edges", "Переключать колонки у краёв экрана"),
+                  help: localized("Push the pointer against the left or right outer edge of the display to switch to the next column. Corners and edges next to another display are skipped.", "Толкните курсор в левый или правый внешний край экрана, чтобы перейти к соседней колонке. Углы и стыки с другим дисплеем пропускаются."),
+                  control: .toggle),
         ]),
         .init(title: localized("Accordion", "Аккордеон"), settings: [
             .init(key: "accordion_ribbon_width",
