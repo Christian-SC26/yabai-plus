@@ -22,5 +22,4 @@ The first release will be 1.0. It continues the idea of [yabai](https://github.c
 
 ### Fixed
 - **Commands of root**: `--load-sa` and `--uninstall-sa` ran `chmod`, `codesign` and `rm` from the `PATH` of the user, so a program with one of these names could become root. They now use the ones of macOS
-- **`--load-sa` from `yabairc`** could take an update of the scripting addition for failed although it went well
 - **Applications that were never noticed**: windows of an application that shows up in the Dock only while it runs already were missed at times, as macOS did not tell that it was done launching. yabai+ now asks a few times
