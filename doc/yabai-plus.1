@@ -2,12 +2,12 @@
 .\"     Title: yabai-plus
 .\"    Author: [see the "AUTHOR(S)" section]
 .\" Generator: Asciidoctor 2.0.26
-.\"      Date: 2026-12-23
+.\"      Date: 2026-12-25
 .\"    Manual: yabai-plus Manual
 .\"    Source: yabai-plus
 .\"  Language: English
 .\"
-.TH "YABAI\-PLUS" "1" "2026-12-23" "yabai\-plus" "yabai\-plus Manual"
+.TH "YABAI\-PLUS" "1" "2026-12-25" "yabai\-plus" "yabai\-plus Manual"
 .ie \n(.g .ds Aq \(aq
 .el       .ds Aq '
 .ss \n[.ss] 0
@@ -251,6 +251,13 @@ When focusing a window, put the mouse at its center.
 \fBfocus_follows_mouse\fP [\fIautofocus|autoraise|off\fP]
 .RS 4
 Automatically focus the window under the mouse.
+.RE
+.sp
+\fBfocus_follows_mouse_delay\fP [\fI<floating point number>\fP]
+.RS 4
+How long the mouse must stay over another window or display before \fBfocus_follows_mouse\fP switches focus to it, in seconds. 0.0 (the default) switches immediately.
+.br
+Leaving the window, clicking, scrolling, or changing focus cancels the pending switch.
 .RE
 .sp
 \fBdisplay_arrangement_order\fP [\fIdefault|vertical|horizontal\fP]
@@ -520,6 +527,15 @@ System Integrity Protection must be partially disabled. Default: 0.0.
 \fBscroll_reversed\fP [\fIon|off\fP]
 .RS 4
 Place scroll layout columns in reverse order.
+.br
+Default: \fIoff\fP.
+.RE
+.sp
+\fBscroll_edge_switch\fP [\fIon|off\fP]
+.RS 4
+Switch to the next or previous column in the scroll layout by pushing the mouse against the left or right outer edge of the display.
+.br
+Top and bottom corners are ignored so macOS Hot Corners are not affected, and edges shared with another display are skipped.
 .br
 Default: \fIoff\fP.
 .RE
