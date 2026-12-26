@@ -236,11 +236,19 @@ final class SettingsModel {
         saving = Task {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
-            do {
-                try file.save()
-            } catch {
-                failure = error.localizedDescription
-            }
+            saveNow()
+        }
+    }
+
+    /// Writes what was changed last, if that still waits. Nothing else, as the file can also have been changed by hand.
+    func saveNow() {
+        guard let saving else { return }
+        saving.cancel()
+        self.saving = nil
+        do {
+            try file.save()
+        } catch {
+            failure = error.localizedDescription
         }
     }
 

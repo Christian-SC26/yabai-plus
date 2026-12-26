@@ -74,8 +74,14 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             add(localized("Show an Example", "Показать пример"), "play.rectangle", action: AppActions.showExample)
         }
         menu.addItem(.separator())
-        add(localized("Restart yabai+", "Перезапустить yabai+"), "arrow.clockwise", action: AppActions.restart)
-        add(localized("Quit yabai+", "Завершить yabai+"), "power", action: AppActions.quit)
+        add(localized("Restart yabai+", "Перезапустить yabai+"), "arrow.clockwise") { [model] in
+            model.saveNow()
+            AppActions.restart()
+        }
+        add(localized("Quit yabai+", "Завершить yabai+"), "power") { [model] in
+            model.saveNow()
+            AppActions.quit()
+        }
     }
 
     /// Turns all animations off, or back to how they were.
