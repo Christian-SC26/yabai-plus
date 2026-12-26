@@ -106,13 +106,13 @@ extern CFTypeRef CGRegionCreateEmptyRegion(void);
 extern CGError CGSNewRegionWithRect(CGRect *rect, CFTypeRef *region);
 extern CFArrayRef SLSHWCaptureWindowList(int cid, uint32_t *window_list, int window_count, uint32_t options);
 
+// NOTE: belongs to its thread, which frees it. Everything but the window is only used with window_fade_lock.
 struct window_fade_context
 {
-    pthread_t thread;
     uint32_t wid;
-    volatile float alpha;
-    volatile float duration;
-    volatile bool skip;
+    float alpha;
+    float duration;
+    bool skip;
 };
 
 pthread_mutex_t window_fade_lock;
@@ -769,8 +769,6 @@ static void do_window_opacity(char *message, char *end)
     if (context) {
         context->alpha = alpha;
         context->duration = 0.0f;
-        __asm__ __volatile__ ("" ::: "memory");
-
         context->skip = true;
         pthread_mutex_unlock(&window_fade_lock);
     } else {
@@ -779,22 +777,34 @@ static void do_window_opacity(char *message, char *end)
     }
 }
 
+static bool window_fade_was_changed(struct window_fade_context *context)
+{
+    pthread_mutex_lock(&window_fade_lock);
+    bool result = context->skip;
+    pthread_mutex_unlock(&window_fade_lock);
+    return result;
+}
+
 static void *window_fade_thread_proc(void *data)
 {
-entry:;
     struct window_fade_context *context = (struct window_fade_context *) data;
-    context->skip  = false;
+
+entry:;
+    pthread_mutex_lock(&window_fade_lock);
+    context->skip = false;
+    float end_alpha = context->alpha;
+    float duration = context->duration;
+    pthread_mutex_unlock(&window_fade_lock);
 
     float start_alpha;
-    float end_alpha = context->alpha;
     SLSGetWindowAlpha(SLSMainConnectionID(), context->wid, &start_alpha);
 
     int frame_duration = 8;
-    int total_duration = (int)(context->duration * 1000.0f);
+    int total_duration = (int)(duration * 1000.0f);
     int frame_count = (int)(((float) total_duration / (float) frame_duration) + 1.0f);
 
     for (int frame_index = 1; frame_index <= frame_count; ++frame_index) {
-        if (context->skip) goto entry;
+        if (window_fade_was_changed(context)) goto entry;
 
         float t = (float) frame_index / (float) frame_count;
         if (t < 0.0f) t = 0.0f;
@@ -836,23 +846,29 @@ static void do_window_opacity_fade(char *message, char *end)
     if (context) {
         context->alpha = alpha;
         context->duration = duration;
-        __asm__ __volatile__ ("" ::: "memory");
-
         context->skip = true;
         pthread_mutex_unlock(&window_fade_lock);
-    } else {
-        context = malloc(sizeof(struct window_fade_context));
-        context->wid = wid;
-        context->alpha = alpha;
-        context->duration = duration;
-        context->skip = false;
-        __asm__ __volatile__ ("" ::: "memory");
-
-        table_add(&window_fade_table, &wid, context);
-        pthread_mutex_unlock(&window_fade_lock);
-        pthread_create(&context->thread, NULL, &window_fade_thread_proc, context);
-        pthread_detach(context->thread);
+        return;
     }
+
+    pthread_t thread;
+    context = malloc(sizeof(struct window_fade_context));
+    if (context) {
+        *context = (struct window_fade_context) { .wid = wid, .alpha = alpha, .duration = duration };
+        table_add(&window_fade_table, &wid, context);
+
+        // NOTE: the context can be gone as soon as the lock is, so it is not used after this.
+        if (pthread_create(&thread, NULL, &window_fade_thread_proc, context) == 0) {
+            pthread_detach(thread);
+        } else {
+            table_remove(&window_fade_table, &wid);
+            free(context);
+            context = NULL;
+        }
+    }
+
+    if (!context) SLSSetWindowAlpha(SLSMainConnectionID(), wid, alpha);
+    pthread_mutex_unlock(&window_fade_lock);
 }
 
 static void do_window_layer(char *message, char *end)
