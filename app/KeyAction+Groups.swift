@@ -11,11 +11,12 @@ extension KeyAction {
             .init(id: "focus_down", title: localized("Below", "Ниже"), help: localized("Or the next one in a stack.", "Или следующее в стопке."), keys: "ctrl+alt+down",
                   effect: .commands([["window", "--focus", "south"], ["window", "--focus", "stack.next"], ["display", "--focus", "south"]]), repeats: true),
         ]),
+        // NOTE: "prev" is on the right with scroll_reversed, and above in the accordion layout.
         (localized("Move the window", "Подвинуть окно"), [
             .init(id: "move_left", title: localized("To the left", "Влево"), help: localized("With its whole column in the scroll layout.", "В ленте вместе со всем столбцом."), keys: "ctrl+alt+cmd+left",
-                  effect: .commands([["window", "--swap-column", "prev"], ["window", "--swap", "west"], ["window", "--display", "west"]])),
+                  effect: .commands([["window", "--swap-column", "west"], ["window", "--swap", "west"], ["window", "--display", "west"]])),
             .init(id: "move_right", title: localized("To the right", "Вправо"), help: localized("With its whole column in the scroll layout.", "В ленте вместе со всем столбцом."), keys: "ctrl+alt+cmd+right",
-                  effect: .commands([["window", "--swap-column", "next"], ["window", "--swap", "east"], ["window", "--display", "east"]])),
+                  effect: .commands([["window", "--swap-column", "east"], ["window", "--swap", "east"], ["window", "--display", "east"]])),
             .init(id: "move_up", title: localized("Up", "Вверх"), keys: "ctrl+alt+cmd+up",
                   effect: .commands([["window", "--swap", "north"], ["window", "--display", "north"]])),
             .init(id: "move_down", title: localized("Down", "Вниз"), keys: "ctrl+alt+cmd+down",

@@ -21,6 +21,7 @@ The first release will be 1.0. It continues the idea of [yabai](https://github.c
 - **Spaces** can be focused with System Integrity Protection turned on
 
 ### Fixed
+- **Moving a column** with the key bindings and in the example: left and right were the wrong way round with `scroll_reversed on`, and moved the window up and down in `accordion`
 - **Recording a key combination** went on after another section or the search field was clicked, and took what was typed there
 - **A number with 20 digits** in a field of the settings, such as a gap, ended yabai+
 - **The command for the terminal**, where its folder needs a password: an application in a folder with a quote in its name could not be linked, another program with that name was replaced, and an error was not shown

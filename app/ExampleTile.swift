@@ -54,7 +54,7 @@ struct ExampleTile {
         .init(color: color(0xD91C78), textColor: .white,
               title: localized("Three in one column", "Три в столбце"),
               text: localized("A column moves with all its windows.", "Столбец переезжает со всеми окнами."),
-              command: ["--swap-column", "prev"], button: localized("To the left", "Влево")),
+              command: ["--swap-column", "west"], button: localized("To the left", "Влево")),
         .init(color: color(0xB4EC1E), textColor: .black, place: .below,
               title: localized("Three in one column", "Три в столбце"),
               text: localized("Any column can be an accordion.", "Аккордеоном может стать любой столбец."),
@@ -62,7 +62,7 @@ struct ExampleTile {
         .init(color: color(0x5250E0), textColor: .white, place: .below,
               title: localized("Three in one column", "Три в столбце"),
               text: localized("A column moves with all its windows.", "Столбец переезжает со всеми окнами."),
-              command: ["--swap-column", "next"], button: localized("To the right", "Вправо")),
+              command: ["--swap-column", "east"], button: localized("To the right", "Вправо")),
 
         .init(color: color(0x9A5B2E), textColor: .white,
               title: localized("Stack", "Стопка"), text: stack,
