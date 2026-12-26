@@ -167,18 +167,27 @@ static char *service_executable(void)
     return result;
 }
 
-// NOTE: an update puts another file at the same path. The first call remembers the one that runs.
+// NOTE: 'running' is filled by the first call that finds the file.
+static bool service_file_was_replaced(struct stat *running, const char *path)
+{
+    struct stat now;
+    if (stat(path, &now) != 0) return false;
+
+    if (!running->st_ino) *running = now;
+    return now.st_ino != running->st_ino || now.st_mtime != running->st_mtime;
+}
+
+//
+// NOTE: an update puts another file at the same path. The first call remembers the one that runs. It is asked while yabai+
+// runs, so an application that was moved away, or that an update just takes out of its place, must not end it.
+//
 static bool service_executable_was_replaced(void)
 {
     static struct stat running;
-    struct stat now;
 
-    char *path = service_executable();
-    bool exists = stat(path, &now) == 0;
-    free(path);
-
-    if (!running.st_ino) running = now;
-    return exists && (now.st_ino != running.st_ino || now.st_mtime != running.st_mtime);
+    char path[4096];
+    unsigned int path_size = sizeof(path);
+    return _NSGetExecutablePath(path, &path_size) == 0 && service_file_was_replaced(&running, path);
 }
 
 static bool service_plist_runs(char *yabai_plist_path, char *exe_path)

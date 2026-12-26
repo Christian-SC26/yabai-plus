@@ -21,6 +21,7 @@ The first release will be 1.0. It continues the idea of [yabai](https://github.c
 - **Spaces** can be focused with System Integrity Protection turned on
 
 ### Fixed
+- **yabai+ quit within an hour** after its application was moved, or when it looked for an update while one was installed
 - **Moving a column** with the key bindings and in the example: left and right were the wrong way round with `scroll_reversed on`, and moved the window up and down in `accordion`
 - **Recording a key combination** went on after another section or the search field was clicked, and took what was typed there
 - **A number with 20 digits** in a field of the settings, such as a gap, ended yabai+

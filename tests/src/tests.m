@@ -924,6 +924,7 @@ static void tests_isolate_scripting_addition(void)
     ANGRY_ENTRY(readsWhichExecutableServiceFileRuns)                        \
     ANGRY_ENTRY(movesServiceToRunningExecutableOnRestart)                   \
     ANGRY_ENTRY(ignoresExecutableThatWasNotReplaced)                        \
+    ANGRY_ENTRY(waitsForExecutableThatIsMissing)                            \
     ANGRY_ENTRY(extendsPathWithMissingFoldersOnly)                          \
     ANGRY_ENTRY(tellsOpenedApplicationFromService)                          \
     ANGRY_ENTRY(stopsSpringAtItsTarget)                                    \

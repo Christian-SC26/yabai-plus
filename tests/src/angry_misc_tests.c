@@ -414,6 +414,23 @@ ANGRY_TEST(ignoresExecutableThatWasNotReplaced)
     ANGRY_ASSERT_ALL("expected no update to be reported while the executable is the same", !first, !second);
 }
 
+ANGRY_TEST(waitsForExecutableThatIsMissing)
+{
+    char path[] = "/tmp/yabai-plus_test_replaced";
+    char update[] = "/tmp/yabai-plus_test_replaced.new";
+    struct stat running = {0};
+    fclose(fopen(path, "w"));
+    fclose(fopen(update, "w"));
+    bool first = service_file_was_replaced(&running, path);
+    unlink(path);
+    bool missing = service_file_was_replaced(&running, path);
+    rename(update, path);
+    bool replaced = service_file_was_replaced(&running, path);
+    unlink(path);
+    ANGRY_ASSERT_ALL("expected a missing executable to be no update, and the next one at its path to be one",
+                     !first, !missing, replaced);
+}
+
 ANGRY_TEST(extendsPathWithMissingFoldersOnly)
 {
     char *before = strdup(getenv("PATH"));
