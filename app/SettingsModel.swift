@@ -11,6 +11,7 @@ final class SettingsModel {
     // NOTE: what the window shows. @State is a macro that comes with Xcode only, and this builds with the command line tools.
     var section: SettingsSection? = .tiling {
         didSet {
+            keys.stopRecording()
             guard let section else { return }
             lastSection = section
             search = ""
@@ -20,6 +21,7 @@ final class SettingsModel {
     // NOTE: no section is selected during a search, so that a click on any of them ends it.
     var search = "" {
         didSet {
+            keys.stopRecording()
             if !search.isEmpty {
                 section = nil
             } else if section == nil {

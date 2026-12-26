@@ -98,10 +98,20 @@ final class KeyBindings {
 
         // NOTE: or a combination that is in use already does what it is for, instead of getting here.
         hotKeys?.removeAll()
+
+        // NOTE: a click on a button leaves the focus in the search field. If a field has it later on, it was clicked since then.
+        NSApp.keyWindow?.makeFirstResponder(nil)
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let combination = KeyCombination(code: Int(event.keyCode), flags: event.modifierFlags)
-            MainActor.assumeIsolated { self?.take(combination, for: action) }
-            return nil
+            let isTaken = MainActor.assumeIsolated {
+                guard let self, !(NSApp.keyWindow?.firstResponder is NSText) else {
+                    self?.stopRecording()
+                    return false
+                }
+                self.take(combination, for: action)
+                return true
+            }
+            return isTaken ? nil : event
         }
     }
 
@@ -130,6 +140,9 @@ final class KeyBindings {
     // MARK: Using them
 
     private func apply() {
+        // NOTE: or the hot keys would be back while a combination is still awaited.
+        stopRecording()
+
         do {
             try file.save()
         } catch {
