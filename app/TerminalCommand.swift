@@ -24,19 +24,42 @@ enum TerminalCommand {
         guard let folder = folders.first(where: { files.isWritableFile(atPath: $0.path) }) else { return try installAsAdministrator() }
 
         let link = folder.appending(path: name)
-        if let type = try? files.attributesOfItem(atPath: link.path)[.type] as? FileAttributeType {
-            guard type == .typeSymbolicLink else {
-                throw Failure(message: localized("\(link.path) is another program. Remove it first.", "\(link.path) — другая программа. Сначала удалите её."))
-            }
-            try files.removeItem(at: link)
-        }
+        if try hasLink(at: link) { try files.removeItem(at: link) }
         try files.createSymbolicLink(at: link, withDestinationURL: command)
+    }
+
+    /// Whether there is a link already. Anything else in its place is not ours to replace.
+    private static func hasLink(at link: URL) throws -> Bool {
+        guard let type = try? FileManager.default.attributesOfItem(atPath: link.path)[.type] as? FileAttributeType else { return false }
+        guard type == .typeSymbolicLink else {
+            throw Failure(message: localized("\(link.path) is another program. Remove it first.", "\(link.path) — другая программа. Сначала удалите её."))
+        }
+        return true
     }
 
     /// Without Homebrew the folder belongs to the system, and often is not there yet.
     private static func installAsAdministrator() throws {
-        let shell = "mkdir -p /usr/local/bin && ln -sfn '\(command.path)' /usr/local/bin/\(name)"
-        let process = try Process.run(URL(filePath: "/usr/bin/osascript"), arguments: ["-e", "do shell script \"\(shell)\" with administrator privileges"])
+        let link = URL(filePath: "/usr/local/bin").appending(path: name)
+        _ = try hasLink(at: link)
+
+        // NOTE: the application can be in a folder with any name, so its path is an argument that AppleScript quotes.
+        let script = """
+            on run {linkedPath, linkPath}
+                do shell script "mkdir -p /usr/local/bin && ln -sfn " & quoted form of linkedPath & " " & quoted form of linkPath with administrator privileges
+            end run
+            """
+        let process = Process()
+        let errors = Pipe()
+        process.executableURL = URL(filePath: "/usr/bin/osascript")
+        process.arguments = ["-e", script, command.path, link.path]
+        process.standardError = errors
+        try process.run()
+        let text = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
+
+        // NOTE: -128 means that whoever was asked for the password canceled it.
+        guard process.terminationStatus == 0 || text.contains("(-128)") else {
+            throw Failure(message: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
     }
 }
