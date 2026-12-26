@@ -58,6 +58,10 @@ static bool event_signal_filter(struct event_signal *es, struct signal *signal)
     }
 }
 
+//
+// NOTE: the children end with _exit. exit also runs what the frameworks of macOS left to do at the end of yabai+, which
+// crashes in a process that was only forked.
+//
 void event_signal_flush(void)
 {
     if (!g_signal_storage.used) return;
@@ -90,11 +94,11 @@ void event_signal_flush(void)
             if (es->arg_name[3]) setenv(es->arg_name[3], es->arg_value[3], 1);
 
             char *exec[] = { "/usr/bin/env", "sh", "-c", signal->command, NULL};
-            exit(execvp(exec[0], exec));
+            _exit(execvp(exec[0], exec));
         }
     }
 
-    exit(EXIT_SUCCESS);
+    _exit(EXIT_SUCCESS);
 }
 
 void event_signal_push(enum signal_type type, void *context)

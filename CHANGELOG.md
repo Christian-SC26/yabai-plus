@@ -21,6 +21,7 @@ The first release will be 1.0. It continues the idea of [yabai](https://github.c
 - **Spaces** can be focused with System Integrity Protection turned on
 
 ### Fixed
+- **Crash reports of yabai+** after signals: the process that starts their actions crashed at its end, when all of them ran already
 - **Fading of windows** (`window_opacity_duration`): the Dock could read memory that was given back already, and end
 - **Undo all changes** gave a space without a layout of its own the default layout that was chosen in the app, not the one of `yabairc`
 - **A setting that was changed right before** yabai+ was restarted or ended from its menu was forgotten
