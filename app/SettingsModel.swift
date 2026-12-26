@@ -54,7 +54,8 @@ final class SettingsModel {
     /// What the daemon uses now, by the key of the setting.
     private var values: [String: String] = [:]
 
-    /// What it used before the app changed it: what `yabairc` says, or the default.
+    /// What it used before the app changed it: what `yabairc` says, or the default. While the app has changed the default
+    /// layout, this also has the layout of each space from before that.
     private var originals: [String: String] = [:]
 
     private var file: SettingsFile
@@ -82,8 +83,14 @@ final class SettingsModel {
 
     /// Applies what was saved, after `yabairc` has run.
     func applySavedSettings() async {
-        for entry in file.entries {
+        // NOTE: all of them are read first, as the default layout also changes the one of spaces.
+        let entries = file.entries
+        await loadSpaces()
+        rememberLayouts()
+        for entry in entries {
             originals[entry.key] = await read(entry.key)
+        }
+        for entry in entries {
             // NOTE: a space can be missing for now, for example because its display is. That is no reason to forget its layout.
             _ = try? await Daemon.shared.send(Self.arguments(entry.key) + [entry.value])
         }
@@ -158,14 +165,39 @@ final class SettingsModel {
 
     /// What the setting goes back to, or nil if the app did not change it.
     func original(of key: String) -> String? {
-        file[key] == nil ? nil : originals[key]
+        guard file[key] != nil, let original = originals[key] else { return nil }
+
+        // NOTE: a space without a layout of its own has the default one, also when the app has changed that.
+        let hasDefault = Self.isOfSpace(key) && file[Self.defaultLayout] != nil && original == originals[Self.defaultLayout]
+        return hasDefault ? values[Self.defaultLayout] : original
+    }
+
+    private static let defaultLayout = "layout"
+
+    private static func isOfSpace(_ key: String) -> Bool {
+        key.hasPrefix("--space ")
+    }
+
+    private func rememberLayouts() {
+        for space in spaces where file[space.layoutKey] == nil {
+            originals[space.layoutKey] = values[space.layoutKey]
+        }
+    }
+
+    /// What the app is about to change for the first time.
+    private func rememberOriginal(of key: String) {
+        if key == Self.defaultLayout { rememberLayouts() }
+
+        // NOTE: this space has what the app chose as the default layout, so what it had before that counts.
+        let hasDefault = Self.isOfSpace(key) && file[Self.defaultLayout] != nil && values[key] == values[Self.defaultLayout]
+        originals[key] = hasDefault ? originals[key] ?? originals[Self.defaultLayout] : values[key]
     }
 
     // MARK: Changes
 
     func set(_ key: String, _ value: String) {
         guard values[key] != value else { return }
-        if file[key] == nil { originals[key] = values[key] }
+        if file[key] == nil { rememberOriginal(of: key) }
 
         values[key] = value
         file[key] = value
@@ -176,15 +208,18 @@ final class SettingsModel {
     func reset(_ key: String) {
         guard file[key] != nil else { return }
 
+        let original = original(of: key)
         file[key] = nil
         save()
-        if let original = originals.removeValue(forKey: key) {
+        if let original {
             values[key] = original
             enqueue(key, original)
         }
     }
 
     func resetAll() {
+        // NOTE: the default layout is the first, as spaces go back to it.
+        reset(Self.defaultLayout)
         file.entries.map(\.key).forEach(reset)
     }
 
@@ -217,7 +252,7 @@ final class SettingsModel {
             let current = await read(key)
             values[key] = current
             if file[key] != nil {
-                file[key] = current == originals[key] ? nil : current
+                file[key] = current == original(of: key) ? nil : current
                 save()
             }
         } catch {
