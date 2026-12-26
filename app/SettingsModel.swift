@@ -150,7 +150,8 @@ final class SettingsModel {
 
     subscript(wholeNumber key: String) -> Double {
         get { self[number: key] }
-        set { set(key, String(Int(max(newValue, 0).rounded()))) }
+        // NOTE: the field takes any number, and an Int that can not hold it would end yabai+. The 0 is first, or NaN stays.
+        set { set(key, String(Int(min(max(0, newValue), 10_000).rounded()))) }
     }
 
     /// What the setting goes back to, or nil if the app did not change it.

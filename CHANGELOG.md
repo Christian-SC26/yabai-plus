@@ -21,6 +21,7 @@ The first release will be 1.0. It continues the idea of [yabai](https://github.c
 - **Spaces** can be focused with System Integrity Protection turned on
 
 ### Fixed
+- **A number with 20 digits** in a field of the settings, such as a gap, ended yabai+
 - **The command for the terminal**, where its folder needs a password: an application in a folder with a quote in its name could not be linked, another program with that name was replaced, and an error was not shown
 - **`--load-rfs`** only takes a process that belongs to the user in every respect, and checks that again once it has hold of it. One that runs as root and only acts as the user for a while was accepted before
 - **Commands of root**: `--load-sa` and `--uninstall-sa` ran `chmod`, `codesign` and `rm` from the `PATH` of the user, so a program with one of these names could become root. They now use the ones of macOS
